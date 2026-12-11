@@ -2668,6 +2668,12 @@ function dataV(){
     <input type=file id=rf accept=".json,application/json">
   </div>
   <div class=card>
+    <h3>ヘルスケア自動同期（暗号化）</h3>
+    <div class=mu>毎朝Museが暗号化して置いた睡眠・心拍・体重を、RALLYを開いたときに自動で取り込みます。手入力済みの値は上書きしません。</div>
+    <div id=hsBox style="margin-top:8px"><div class=mu>確認中...</div></div>
+    <div class=mu style="margin-top:8px">端末変更時：新しい端末でRALLYを開き、この欄で同期用鍵を生成して、表示された公開鍵をMuseへ送り直してください。秘密鍵はJSONバックアップに含まれないため、バックアップ復元で鍵が混入・破損することはありません。</div>
+  </div>
+  <div class=card>
     <h3>Xiaomi（Mi Fitness）データ取り込み</h3>
     <div class=mu>1. TCXファイル（開始時刻・所要時間に加え、記録があれば平均/最大心拍・消費kcal・推定RPEも抽出）</div>
     <input type=file id=xf accept=".tcx,.xml,text/xml" multiple>
@@ -2709,6 +2715,113 @@ function dataV(){
     <hr class=sep>
     <button class="danger xs" data-a=wipeall>全データを初期化（完全消去）</button>
   </div>`;
+}
+
+// ---- Health auto-sync (encrypted) ----
+// Muse encrypts each payload with a fresh random AES-256-GCM key and a fresh
+// random IV, then wraps that key with this device's RSA-OAEP (SHA-256) public
+// key (Web Crypto API only; no custom crypto, no plaintext is ever stored in
+// the repository). The private key lives in a dedicated IndexedDB database
+// ('rally-health-sync'), separate from the main 'rally' database, so it can
+// never be included in, or damaged by, the JSON backup/restore of the
+// settings store. Only the public key (SPKI, base64) leaves this device.
+const HS_URL='https://api.github.com/repos/syohei073077-stack/RALLY/contents/health.enc.json?ref=data';
+let hsBusy=false;
+const hsB64ToBuf=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer};
+const hsBufToB64=b=>{const u=new Uint8Array(b);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)};
+function hsDB(){return new Promise((ok,ng)=>{const r=indexedDB.open('rally-health-sync',1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('keys'))r.result.createObjectStore('keys',{keyPath:'id'})};r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)})}
+async function hsTx(mode,f){const d=await hsDB();return new Promise((ok,ng)=>{const t=d.transaction('keys',mode),req=f(t.objectStore('keys'));t.oncomplete=()=>ok(req&&req.result);t.onerror=t.onabort=()=>ng(t.error)})}
+const hsGetKey=()=>hsTx('readonly',s=>s.get('main'));
+const hsPutKey=r=>hsTx('readwrite',s=>s.put(r));
+const hsDelKey=()=>hsTx('readwrite',s=>s.delete('main'));
+
+async function hsGenerate(){
+  if(!crypto?.subtle)return toast('このブラウザでは暗号機能を利用できません');
+  const cur=await hsGetKey().catch(()=>null);
+  if(cur&&!await dlg('同期用鍵を再生成しますか？\n再生成後は、新しい公開鍵をMuseへ送り直すまで自動同期できません。既存の体調記録は消えません。'))return;
+  try{
+    const gen=ext=>crypto.subtle.generateKey({name:'RSA-OAEP',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},ext,['encrypt','decrypt']);
+    let kp=await gen(false);
+    const pub=hsBufToB64(await crypto.subtle.exportKey('spki',kp.publicKey));
+    try{
+      // Preferred: non-extractable private CryptoKey in the dedicated DB.
+      await hsPutKey({id:'main',privateKey:kp.privateKey,publicKey:pub,createdAt:Date.now()});
+    }catch(e){
+      // Fallback for browsers that cannot store a CryptoKey: JWK, still only
+      // in the dedicated DB (never in the settings store / JSON backup).
+      kp=await gen(true);
+      const pub2=hsBufToB64(await crypto.subtle.exportKey('spki',kp.publicKey));
+      const jwk=await crypto.subtle.exportKey('jwk',kp.privateKey);
+      await hsPutKey({id:'main',privateJwk:jwk,publicKey:pub2,createdAt:Date.now()});
+    }
+    localStorage.removeItem('rallyHealthSyncStatus');
+    toast('同期用鍵を生成しました。公開鍵をMuseへ送ってください');
+  }catch(e){toast('鍵の生成に失敗しました')}
+  updateHealthSyncUI();
+}
+
+async function hsPrivateKey(rec){
+  if(rec.privateKey)return rec.privateKey;
+  return crypto.subtle.importKey('jwk',rec.privateJwk,{name:'RSA-OAEP',hash:'SHA-256'},false,['decrypt']);
+}
+
+async function hsMerge(list){
+  await load();
+  let merged=0;const now=Date.now();
+  for(const r of list){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date||''))continue;
+    const vals={};
+    if(r.sleepH!=null&&r.sleepH>=2&&r.sleepH<=16)vals.sleepH=+r.sleepH;
+    if(r.min_hr!=null&&r.min_hr>=30&&r.min_hr<=120)vals.rhr=+r.min_hr;
+    if(r.wt!=null&&r.wt>=30&&r.wt<=150)vals.wt=+r.wt;
+    if(!Object.keys(vals).length)continue;
+    const ex=rows.daily.find(x=>x.date==r.date);
+    if(!ex){await put('daily',{id:uid(),date:r.date,...vals,createdAt:now,updatedAt:now});merged++}
+    else{
+      const add={};for(const k in vals)if(ex[k]==null||ex[k]==='')add[k]=vals[k];
+      if(Object.keys(add).length){await put('daily',{...ex,...add,updatedAt:now});merged++}
+    }
+  }
+  if(merged)await load();
+  return merged;
+}
+
+async function healthSync(manual){
+  if(hsBusy)return;hsBusy=true;
+  try{
+    const rec=await hsGetKey().catch(()=>null);
+    if(!rec){if(manual)toast('先に同期用鍵を生成してください');return}
+    const res=await fetch(HS_URL,{cache:'no-store',headers:{Accept:'application/vnd.github.raw+json'}});
+    if(!res.ok)throw new Error('fetch '+res.status);
+    const env=await res.json();
+    if(env.v!=1||env.alg!='RSA-OAEP-256+A256GCM')throw new Error('format');
+    const priv=await hsPrivateKey(rec);
+    const rawKey=await crypto.subtle.decrypt({name:'RSA-OAEP'},priv,hsB64ToBuf(env.key));
+    const aes=await crypto.subtle.importKey('raw',rawKey,{name:'AES-GCM'},false,['decrypt']);
+    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:hsB64ToBuf(env.iv)},aes,hsB64ToBuf(env.data));
+    const payload=JSON.parse(new TextDecoder().decode(plain));
+    const merged=await hsMerge(payload.rows||[]);
+    localStorage.setItem('rallyHealthSyncStatus',JSON.stringify({at:Date.now(),merged,generatedAt:payload.generatedAt||null}));
+    if(merged>0){toast(`ヘルスケア自動同期：${merged}日分を反映しました`);await draw()}
+    else if(manual)toast('ヘルスケア自動同期：新しいデータはありませんでした');
+  }catch(e){
+    try{localStorage.setItem('rallyHealthSyncStatus',JSON.stringify({at:Date.now(),error:true}))}catch(_){}
+    if(manual)toast('自動同期できませんでした（データ未配置か通信エラー）');
+  }finally{hsBusy=false;updateHealthSyncUI()}
+}
+
+async function updateHealthSyncUI(){
+  const el=$('#hsBox');if(!el)return;
+  let rec=null;try{rec=await hsGetKey()}catch(e){}
+  if(!$('#hsBox'))return;
+  let st=null;try{st=JSON.parse(localStorage.getItem('rallyHealthSyncStatus')||'null')}catch(e){}
+  const stTxt=st?(st.error?'前回同期：失敗（データ未配置・通信エラー等）':`前回同期：${fmt(new Date(st.at))} ${p2(new Date(st.at).getHours())}:${p2(new Date(st.at).getMinutes())}（${st.merged||0}日分反映）`):'まだ同期していません';
+  el.innerHTML=rec?`
+    <div class=mu>同期用鍵：生成済み（秘密鍵はこの端末内の専用保存領域のみ。JSONバックアップには含まれません）</div>
+    <div class=mu style="margin-top:4px">${stTxt}</div>
+    <label style="margin-top:8px">公開鍵（Museへ送るのはこれだけです）<textarea id=hsPub rows=4 readonly>${esc(rec.publicKey)}</textarea></label>
+    <div style="margin-top:6px"><button data-a=hscopy>公開鍵をコピー</button><button class=s data-a=hssync>今すぐ同期</button><button class="s xs" data-a=hsgen>鍵を再生成</button><button class="danger xs" data-a=hsdel>鍵を削除</button></div>`
+  :`<div class=mu>同期用鍵：未生成</div><div style="margin-top:6px"><button data-a=hsgen>同期用鍵を生成</button></div>`;
 }
 
 async function updateStorageInfo(){
@@ -3185,7 +3298,7 @@ async function render(){
     const cc=corr(metricSeries(cxKey),metricSeries(cyKey),cLag);
     drawScatter('c_scat',cc,(METRICS_X.find(x=>x[0]==cxKey)||[])[1]||cxKey);
   }
-  if(tab=='data')updateStorageInfo();
+  if(tab=='data'){updateStorageInfo();updateHealthSyncUI()}
   const ms=$('.gcal-mstrip'),mp=$('.gcal-mpill.on');
   if(ms&&mp)ms.scrollLeft=Math.max(0,mp.offsetLeft-ms.clientWidth/2+mp.offsetWidth/2);
 }
@@ -3267,6 +3380,10 @@ document.addEventListener('click',async e=>{
   else if(a=='csv'){csv(d.s);return}
   else if(a=='xi'){await tcxImport();return}
   else if(a=='ci'){await execCsvImport();return}
+  else if(a=='hsgen'){await hsGenerate();return}
+  else if(a=='hssync'){await healthSync(true);return}
+  else if(a=='hscopy'){const t=$('#hsPub');try{await navigator.clipboard.writeText(t.value);toast('公開鍵をコピーしました')}catch(e){t.select();toast('公開鍵を選択しました。コピーしてください')}return}
+  else if(a=='hsdel'){if(await dlg('同期用鍵を削除しますか？\n削除後は自動同期できなくなります。既存の体調記録は消えません。')){await hsDelKey().catch(()=>{});localStorage.removeItem('rallyHealthSyncStatus');toast('同期用鍵を削除しました');updateHealthSyncUI()}return}
   else if(a=='clnrange'){await cleanDataRange();return}
   else if(a=='wipeall'){await wipeAllData();return}
   else if(a=='mv'){keepEd();const[y,m]=mo.split('-').map(Number);mo=fmt(new Date(y,m-1+(+d.n),1)).slice(0,7)}
@@ -3591,7 +3708,7 @@ document.addEventListener('change',async e=>{
 
 $('nav').innerHTML=NAV_TABS.map(([k,l])=>`<button class=navb data-t=${k}>${l}</button>`).join('');
 try{navigator.storage.persist()}catch(e){}
-draw();
+draw().then(()=>healthSync(false));
 </script>
 </body>
 </html>
