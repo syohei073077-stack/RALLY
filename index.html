@@ -2322,7 +2322,7 @@ function ptView(){
 }
 
 function crud(hideHead=false){
-  const s=S[tab],e=edit||pre(s);
+  const s=S[tab],e=edit||(tab=='daily'?rows.daily.find(x=>x.date==(selD||today())):null)||pre(s);
   const canSubCal=tab=='daily'||tab=='nutrition'||tab=='supplements';
   return (hideHead?'':`<h2>
       <span style="display:inline-flex;align-items:center;gap:6px">${tab=='daily'?bunTag('peek',36):tab=='goals'?bunTag('cheer',36):tab=='reviews'?bunTag('rest',34):''}<span>${LB[tab]} <span class=mu style="font-weight:400">${rows[tab].length}件</span></span></span>
@@ -2336,14 +2336,14 @@ function crud(hideHead=false){
     tournamentStatsCard()+
     presetBar()+
     `<div class=card>${tab=='daily'?renderDailyFormInner(e):`<div class=g>${s.f.map(f=>`<label class="${f[2]=='ta'||(tab=='training'&&f[0]=='min')||(tab=='nutrition'&&f[0]=='name')?'full':''}">${f[1]}${f[2]=='n'?`（${f[3]}〜${f[4]}）`:''}${inp(f,e[f[0]])}${minQuickField(f)}${foodEstField(f,e)}</label>`).join('')}${goalExtraFields(e)}${reviewExtraBar()}${tournamentExtraFields()}${photoField()}</div>`}`+
-    `<button data-a=save>${e.id?'更新':'登録'}</button>${e.id?'<button class=s data-a=cancel>取消</button>':''}`+
+    `<button data-a=save>${e.id?'更新':'登録'}</button>${e.id?'<button class=s data-a=cancel>取消</button>':''}<span id=asStat class=mu style="margin-left:8px"></span>`+
     `${hasPresets()?'<button class=s data-a=spre>★ 定番登録</button>':''}`+
     `${tab=='daily'||tab=='reviews'?bunFooter('今日も一日おつかれさま！'):''}</div>`+
     (rows[tab].length>5?`<div class=flt><input id=qinp placeholder="日付やキーワードで絞り込み..." value="${esc(qFilter)}"><button class="s xs" data-a=clrq id=clrqBtn style="${qFilter?'':'display:none'}">クリア</button></div>`:'')+
     `<div id=listArea>${renderListItems()}</div>`;
 }
 
-function readForm(strict=true){
+function readForm(strict=true,silent=false){
   if(tab=='tournaments')syncMatchesFromDOM();
   const r={...(edit||{})};
   for(const[k,l,t,a,b]of S[tab].f){
@@ -2357,8 +2357,8 @@ function readForm(strict=true){
     }
     if(t=='n'){
       if(v==='')v=null;
-      else{v=Number(v);if(!isFinite(v)||v<a||v>b){toast(`${l}は${a}〜${b}で入力してください`);return null}}
-    }else if(t=='d'&&!v){toast('日付を入力してください');return null}
+      else{v=Number(v);if(!isFinite(v)||v<a||v>b){if(!silent)toast(`${l}は${a}〜${b}で入力してください`);return null}}
+    }else if(t=='d'&&!v){if(!silent)toast('日付を入力してください');return null}
     else if(v==='')v=null;
     r[k]=v;
   }
@@ -2376,8 +2376,19 @@ function readForm(strict=true){
   return r;
 }
 
+function adoptDailyExisting(r){
+  if(tab!='daily'||r.id)return r;
+  const ex=rows.daily.find(x=>x.date==r.date);
+  if(!ex)return r;
+  const merged={...ex,...r,id:ex.id,createdAt:ex.createdAt};
+  for(const[k]of S.daily.f)if(merged[k]==null)merged[k]=ex[k]??null;
+  return merged;
+}
+
 async function save(){
-  const r=readForm(true);if(!r)return;
+  clearTimeout(asTimer);asTimer=null;
+  let r=readForm(true);if(!r)return;
+  r=adoptDailyExisting(r);
   const sp=r.split,st=r.splitTo;delete r.split;delete r.splitTo;
   const n=Date.now();r.id=r.id||uid();r.createdAt=r.createdAt||n;r.updatedAt=n;
   await put(tab,r);
@@ -2389,6 +2400,50 @@ async function save(){
   selD=r.date||selD;
   edit=null;editPhoto=null;editMatches=[];editDrawPhotos=[];hideSpotlight=false;
   toast('保存しました');draw();
+}
+
+// ---- Auto-save ----
+// Form edits are saved to IndexedDB about 0.8s after the last change, without
+// re-rendering the form (typing/cursor are never interrupted). The save
+// button still works for an immediate save. A brand-new record is only
+// created once something beyond the date/defaults has been entered, so
+// merely opening a tab never creates an empty record. Cancelling edit mode
+// does not undo an auto-save that already happened; use delete to remove.
+let asTimer=null,asBusy=false,asQueued=false;
+const asStat=m=>{const el=$('#asStat');if(el)el.textContent=m};
+function scheduleAutoSave(){
+  if(!S[tab]||$('.modal-wrap'))return;
+  clearTimeout(asTimer);
+  asStat('自動保存待ち…');
+  asTimer=setTimeout(()=>{asTimer=null;autoSave()},800);
+}
+async function autoSave(){
+  if(asBusy){asQueued=true;return}
+  if(!S[tab]||!$('main [data-k]'))return;
+  let r=readForm(true,true);
+  if(!r){asStat('入力を確認してください（未保存）');return}
+  r=adoptDailyExisting(r);
+  if(!r.id){
+    const skip={training:['kind','stat'],supplements:['taken'],goals:['level'],reviews:['kind'],nutrition:['time']}[tab]||[];
+    const meaningful=S[tab].f.some(([k])=>k!='date'&&!skip.includes(k)&&r[k]!=null&&r[k]!=='')
+      ||(tab=='tournaments'&&((r.matches&&r.matches.length)||(r.drawPhotos&&r.drawPhotos.length)))
+      ||(tab=='nutrition'&&!!editPhoto);
+    if(!meaningful){asStat('');return}
+  }
+  asBusy=true;
+  try{
+    const sp=r.split,st=r.splitTo;delete r.split;delete r.splitTo;
+    const n=Date.now();r.id=r.id||uid();r.createdAt=r.createdAt||n;r.updatedAt=n;
+    await put(tab,r);
+    if(sp){const o=rows.circles.find(x=>x.id==sp);if(o)await put('circles',{...o,to:st,updatedAt:n})}
+    edit=r;selD=r.date||selD;
+    await load();
+    if(tab=='goals'&&r.parentId&&getSet('goalAutoRoll',true))await rollupGoalAncestors(r.parentId);
+    const la=$('#listArea');if(la)la.innerHTML=renderListItems();
+    const btn=$('[data-a=save]');if(btn)btn.textContent='更新';
+    asStat(`自動保存しました ${nowHM()}`);
+  }catch(e){asStat('自動保存に失敗しました')}
+  finally{asBusy=false;if(asQueued){asQueued=false;scheduleAutoSave()}}
 }
 
 async function resizeImg(file,max=480,q=0.72){
@@ -3321,6 +3376,10 @@ document.addEventListener('click',async e=>{
   }
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset,a=d.a;
+  if(asTimer&&(d.t||a=='edit'||a=='goedit'||a=='cancel'||a=='del'||a=='deltrn')){
+    clearTimeout(asTimer);asTimer=null;
+    if(a!='cancel')await autoSave();
+  }
   const resetEd=()=>{edit=null;editPhoto=null;editMatches=[];editDrawPhotos=[];mealScale=1};
   const keepEd=()=>{if(S[tab]){const cur=readForm(false);if(cur)edit=cur}};
   if(d.t&&!a){tab=d.t;resetEd();qFilter='';showLim=50;hideSpotlight=false}
@@ -3492,8 +3551,8 @@ document.addEventListener('click',async e=>{
     const c=rows.circles.find(x=>x.id==d.id),pd=new Date(targetD+'T00:00:00');pd.setDate(pd.getDate()-1);
     tab='circles';edit={...c,id:undefined,createdAt:undefined,exc:{},date:targetD,to:null,split:c.id,splitTo:fmt(pd)};
   }
-  else if(a=='setmin'){const el=$('[data-k=min]');if(el)el.value=d.n;return}
-  else if(a=='setslp'){const el=$('[data-k=sleepH]');if(el)el.value=d.n;return}
+  else if(a=='setmin'){const el=$('[data-k=min]');if(el)el.value=d.n;scheduleAutoSave();return}
+  else if(a=='setslp'){const el=$('[data-k=sleepH]');if(el)el.value=d.n;scheduleAutoSave();return}
   else if(a=='emopick'){
     const k=d.k,pos=+d.pos,cfg=DAILY_SLIDERS[k];
     if(cfg){
@@ -3505,11 +3564,12 @@ document.addEventListener('click',async e=>{
       if(lbl)lbl.textContent=`${cfg.emojis[pos-1]} ${cfg.texts[dbVal]||dbVal}`;
       wrap?.querySelectorAll('.emo-btn').forEach(btn=>btn.classList.toggle('on',+btn.dataset.pos==pos));
     }
+    scheduleAutoSave();
     return;
   }
   else if(a=='mscale'){mealScale=+d.sc||1;const nm=$('[data-k=name]')?.value||'';const box=$('#mealEstBox');if(box)box.innerHTML=renderMealEstPreview(nm);const est=estimateMealFromName(nm,mealScale);if(est){applyMealEstToInputs(est,true);toast(`量倍率(${mealScale}倍)で再計算しました`)}return}
-  else if(a=='applyest'){const nm=$('[data-k=name]')?.value||'';const est=estimateMealFromName(nm,mealScale);if(!est)return toast('先に料理名を入力してください');applyMealEstToInputs(est,true);toast(`大枠（約${est.kcal}kcal）を入力欄に反映しました`);return}
-  else if(a=='rmph'){editPhoto=null;const cur=readForm(false);if(cur)edit=cur;await draw();return}
+  else if(a=='applyest'){const nm=$('[data-k=name]')?.value||'';const est=estimateMealFromName(nm,mealScale);if(!est)return toast('先に料理名を入力してください');applyMealEstToInputs(est,true);toast(`大枠（約${est.kcal}kcal）を入力欄に反映しました`);scheduleAutoSave();return}
+  else if(a=='rmph'){editPhoto=null;const cur=readForm(false);if(cur)edit=cur;await draw();scheduleAutoSave();return}
   else if(a=='spre'){const cur=readForm(false);if(cur)await savePresetFromObj(cur);return}
   else if(a=='rpre'){const r=rows[tab].find(x=>x.id==d.id);if(r)await savePresetFromObj(r);return}
   else if(a=='mpre'){openPresetManagerModal();return}
@@ -3540,6 +3600,7 @@ document.addEventListener('click',async e=>{
   }
   else return;
   await draw();
+  if(['addm','dupm','mvm','delm','apre'].includes(a))scheduleAutoSave();
   if((a=='edit'||a=='goedit'||a=='adopt'||a=='rec'||a=='spot'||a=='split')&&$('.g'))$('.g').scrollIntoView({behavior:'smooth'});
   else if(a=='gotrn'||(a=='day'&&(tab=='training'||tab=='tournaments')&&rows.tournaments.some(r=>r.date==selD)))scrollTo({top:0,behavior:'smooth'});
   else if(d.t&&!a)scrollTo(0,0);
@@ -3557,8 +3618,10 @@ document.addEventListener('input',e=>{
       if(lbl)lbl.textContent=`${cfg.emojis[pos-1]} ${cfg.texts[dbVal]||dbVal}`;
       wrap?.querySelectorAll('.emo-btn').forEach(btn=>btn.classList.toggle('on',+btn.dataset.pos==pos));
     }
+    scheduleAutoSave();
     return;
   }
+  if((t.dataset.k||t.dataset.mk)&&!t.closest('.modal-wrap'))scheduleAutoSave();
   if(tab=='training'&&(t.dataset.k=='start'||t.dataset.k=='end')){
     const sc=t.closest('.modal-wrap')||document;
     const m=calcMin(sc.querySelector('[data-k=start]')?.value,sc.querySelector('[data-k=end]')?.value);
@@ -3627,6 +3690,7 @@ document.addEventListener('change',async e=>{
   else if(t.id=='bkSel'){await setSet('bkDays',+t.value);toast('バックアップ通知設定を保存しました');draw()}
   else if(t.id=='thSel'){await setSet('uiTheme',t.value);applyTheme();draw()}
   else if(t.id=='bunChk'){await setSet('showBunny',t.checked);draw()}
+  if((t.dataset.k||t.dataset.mk||t.id=='phf'||t.id=='drawPhf'||t.id=='resQuick')&&!t.closest('.modal-wrap'))scheduleAutoSave();
 });
 
 // Horizontal Swipe Menu Navigation
