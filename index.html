@@ -1,0 +1,2530 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>RALLY</title>
+<meta name="description" content="バドミントン選手向けの個人用パフォーマンス管理アプリ。体調・練習負荷(sRPE/ACWR)・食事PFC・サプリ・目標階層・大会試合別スコアを記録し、睡眠や疲労と後半パフォーマンスの関係を分析します。">
+<meta name="claude:search" content="バドミントン選手向けの個人用パフォーマンス管理アプリ。体調・練習負荷(sRPE/ACWR)・食事写真と日別PFC集計・サプリ・目標階層ツリー・大会の複数試合スコア（団体戦同ラウンド複数出場・15点制対応・対戦表写真）・振り返り自動集計を記録し、睡眠や疲労と後半パフォーマンスの相関を分析します。データは端末内IndexedDBに保存され、JSON差分マージ復元・バックアップ・Xiaomi(Mi Fitness)のTCX/CSV取り込み・CSV出力に対応しています。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b6b5b" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1512" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="RALLY">
+<link id="ico" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230b6b5b'/%3E%3Cpath d='M64 96L36 42h16l12 34 12-34h16L64 96z' fill='%23fff' opacity='.95'/%3E%3Cpath d='M44 42l20 38 20-38' fill='none' stroke='%230b6b5b' stroke-width='3'/%3E%3Ccircle cx='64' cy='98' r='12' fill='%23e8b800'/%3E%3C/svg%3E">
+<link id="atico" rel="apple-touch-icon">
+<link id="mf" rel="manifest">
+<style>
+:root{--bg:#f2f5f3;--fg:#12221d;--cd:#fff;--ac:#0b6b5b;--hi:#e8b800;--dg:#c93b3b;--mu:#62766f;--bd:#d6dfdb}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1512;--fg:#e6efeb;--cd:#16211d;--ac:#3cc4a3;--hi:#f0c419;--dg:#ef6464;--mu:#8da39b;--bd:#26362f}}
+:root[data-theme="dark"]{--bg:#0d1512;--fg:#e6efeb;--cd:#16211d;--ac:#3cc4a3;--hi:#f0c419;--dg:#ef6464;--mu:#8da39b;--bd:#26362f}
+*{box-sizing:border-box}
+html{scroll-padding-top:calc(56px + env(safe-area-inset-top))}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,"Hiragino Sans","Yu Gothic UI",sans-serif;padding-bottom:calc(24px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
+main{max-width:660px;margin:auto;padding:12px}
+h2{margin:4px 0 10px;font-size:21px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+h3{margin:0 0 8px;font-size:15px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.card,.it{background:var(--cd);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:10px}
+.warn{border-left:4px solid var(--hi)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.g label.full,.full{grid-column:1/-1}
+@media(max-width:360px){.g{grid-template-columns:1fr}}
+label{font-size:12px;color:var(--mu);display:block}
+input,select,textarea{width:100%;font:inherit;font-size:16px;padding:8px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg);margin-top:2px}
+textarea{min-height:80px;resize:vertical;line-height:1.45}
+input[type=file]{font-size:13px;padding:6px}
+input[type=checkbox]{width:auto;margin:0 6px 0 0;vertical-align:middle}
+button{font:inherit;font-size:14px;padding:8px 14px;margin:4px 6px 0 0;border:0;border-radius:6px;background:var(--ac);color:#fff;cursor:pointer}
+:root[data-theme="dark"] button:not(.s):not(.d):not(.navb):not(.danger):not(.wcell){color:#071a14;font-weight:600}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) button:not(.s):not(.d):not(.navb):not(.danger):not(.wcell){color:#071a14;font-weight:600}}
+button.s{background:var(--bd);color:var(--fg);font-weight:400}
+button.xs{font-size:12px;padding:4px 9px;margin:2px 4px 2px 0}
+button.danger{background:var(--dg);color:#fff!important;font-weight:600}
+.it p{margin:4px 0 6px;color:var(--mu);font-size:13px;white-space:pre-line;word-break:break-word}
+.big{font-size:32px;font-weight:700;border-left:5px solid var(--hi);padding-left:10px;line-height:1.15;margin:6px 0}
+.mu{color:var(--mu);font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin-top:8px}
+.kpi{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px 10px}
+.kpi b{font-size:16px;display:block;color:var(--fg)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;align-items:center}
+.pbox{display:inline-flex;align-items:center;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:2px 4px;gap:2px}
+.pbox button{margin:0}
+.it-row{display:flex;gap:10px;align-items:flex-start}
+.thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--bd);cursor:zoom-in;flex-shrink:0}
+.ph-prev{display:flex;align-items:center;gap:10px;margin-top:6px}
+.pbar{height:7px;background:var(--bd);border-radius:4px;overflow:hidden;margin:5px 0}
+.pbar>i{display:block;height:100%;background:var(--ac)}
+.pbar>i.over{background:var(--hi)}
+.flt{display:flex;gap:6px;margin-bottom:10px;align-items:center}
+.flt input{margin:0;font-size:14px;padding:7px 10px}
+.badge{display:inline-block;font-size:11px;padding:2px 7px;border-radius:99px;background:var(--bg);border:1px solid var(--bd);color:var(--mu);margin-left:4px;vertical-align:middle}
+.badge.ok{border-color:var(--ac);color:var(--ac);font-weight:600}
+.badge.pend{border-color:var(--hi);color:var(--fg)}
+.badge.win{background:#0b9a8222;border-color:#0b9a82;color:var(--ac);font-weight:700}
+.badge.loss{background:#c93b3b1a;border-color:var(--dg);color:var(--dg);font-weight:700}
+nav{position:sticky;top:0;left:0;right:0;display:flex;overflow-x:auto;background:var(--cd);border-bottom:1px solid var(--bd);padding-top:env(safe-area-inset-top);z-index:10;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+nav::-webkit-scrollbar{display:none}
+nav button{flex:none;background:none;color:var(--mu);margin:0;border-radius:0;padding:12px 11px;font-size:13px;white-space:nowrap}
+nav button:first-child{margin-left:auto}
+nav button:last-child{margin-right:auto}
+nav .on{color:var(--ac);font-weight:700;box-shadow:inset 0 -3px 0 var(--ac)}
+.cg{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:8px 0;text-align:center}
+.cg i{font-style:normal;font-size:11px;color:var(--mu)}
+.d{margin:0;padding:5px 2px;background:var(--bg);color:var(--fg);font-size:13px;line-height:1.2;min-height:48px;position:relative}
+.d.t{outline:2px solid var(--hi)}
+.d.htrn{box-shadow:inset 0 0 0 1.5px #d33}
+.d.sel{background:var(--ac);color:#fff;font-weight:700}
+:root[data-theme="dark"] .d.sel{color:#071a14}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .d.sel{color:#071a14}}
+u{display:inline-block;width:7px;height:7px;border-radius:50%;margin:1px;vertical-align:middle;text-decoration:none}
+u.sq{border-radius:2px;width:6px;height:6px}
+.wstrip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px}
+.wcell{background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:5px 3px;margin:0;text-align:center;font-size:11px;line-height:1.25;overflow:hidden}
+.wcell b{display:block;font-size:11px;color:var(--mu);margin-bottom:2px}
+.wcell.on{border-color:var(--ac);box-shadow:inset 0 0 0 1px var(--ac)}
+.wcell.on b{color:var(--ac)}
+.chk-list{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+@media(max-width:480px){.chk-list{grid-template-columns:1fr}}
+.chk-item{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;gap:4px}
+.chk-head{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.pfc-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--bd);margin:6px 0}
+.pfc-bar>span{display:block;height:100%}
+.n-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-top:8px}
+.n-box{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:7px 9px}
+.mrow{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px;margin-top:8px}
+.mrow-grid{display:grid;grid-template-columns:1fr 1fr .7fr .9fr;gap:6px}
+@media(max-width:520px){.mrow-grid{grid-template-columns:1fr 1fr}}
+.mrow input,.mrow select{font-size:14px;padding:6px}
+.spot{border:2px solid #d33;border-left:5px solid #d33;background:var(--cd)}
+.spot-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.pt-seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.pt-seg button{margin:0;padding:10px 8px;font-weight:600;border:1px solid var(--bd)}
+.pt-seg button.s{background:var(--cd);color:var(--mu);font-weight:400}
+.dph-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.dph-item{display:flex;flex-direction:column;align-items:center;gap:3px;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:4px}
+.dph-thumb{width:84px;height:84px;object-fit:cover;border-radius:6px;border:1px solid var(--bd);cursor:zoom-in}
+.res-q{font-size:13px;padding:5px 7px;margin-top:4px}
+.mtbl{margin:6px 0;border-top:1px solid var(--bd)}
+.mline{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 0;border-bottom:1px dashed var(--bd);font-size:13px}
+.gtree{margin-left:14px;padding-left:10px;border-left:2px solid var(--bd)}
+.modal-wrap{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;z-index:25;padding:14px}
+.modal-card{width:100%;max-width:480px;max-height:88vh;overflow-y:auto;margin:0}
+canvas{width:100%;height:125px;display:block;margin:4px 0 10px}
+canvas.scat{height:210px}
+hr.sep{border:0;border-top:1px solid var(--bd);margin:10px 0}
+</style>
+</head>
+<body>
+<nav></nav>
+<main></main>
+<datalist id="roundOpts">
+  <option value="予選リーグ1"></option>
+  <option value="予選リーグ2"></option>
+  <option value="予選リーグ3"></option>
+  <option value="1回戦"></option>
+  <option value="2回戦"></option>
+  <option value="3回戦"></option>
+  <option value="4回戦"></option>
+  <option value="決勝T1回戦"></option>
+  <option value="準々決勝"></option>
+  <option value="準決勝"></option>
+  <option value="3位決定戦"></option>
+  <option value="順位決定戦"></option>
+  <option value="決勝"></option>
+</datalist>
+<datalist id="slotOpts">
+  <option value="D1(第1複)"></option>
+  <option value="D2(第2複)"></option>
+  <option value="D3(第3複)"></option>
+  <option value="S1(第1単)"></option>
+  <option value="S2(第2単)"></option>
+  <option value="S3(第3単)"></option>
+  <option value="シングルス"></option>
+  <option value="ダブルス"></option>
+  <option value="ミックス"></option>
+  <option value="1試合目"></option>
+  <option value="2試合目"></option>
+  <option value="3試合目"></option>
+</datalist>
+<datalist id="eventOpts">
+  <option value="シングルス"></option>
+  <option value="ダブルス"></option>
+  <option value="ミックスダブルス"></option>
+  <option value="団体戦（2複1単）"></option>
+  <option value="団体戦（3複）"></option>
+  <option value="団体戦（複・単）"></option>
+  <option value="団体戦（ミックス）"></option>
+</datalist>
+<datalist id="resultOpts">
+  <option value="優勝"></option>
+  <option value="準優勝"></option>
+  <option value="3位"></option>
+  <option value="ベスト4"></option>
+  <option value="ベスト8"></option>
+  <option value="ベスト16"></option>
+  <option value="ベスト32"></option>
+  <option value="予選1位通過"></option>
+  <option value="予選2位通過"></option>
+  <option value="予選リーグ敗退"></option>
+  <option value="1回戦敗退"></option>
+  <option value="2回戦敗退"></option>
+  <option value="3回戦敗退"></option>
+  <option value="リーグ全勝"></option>
+  <option value="棄権"></option>
+</datalist>
+<datalist id="ptsOpts15">
+  <option value="15-8, 15-10"></option>
+  <option value="15-10, 15-12"></option>
+  <option value="15-12, 15-13"></option>
+  <option value="15-11, 13-15, 15-12"></option>
+  <option value="15-13, 12-15, 15-14"></option>
+  <option value="11-15, 12-15"></option>
+  <option value="15-12, 13-15, 12-15"></option>
+  <option value="15-10"></option>
+  <option value="15-12"></option>
+  <option value="15-13"></option>
+  <option value="15-14"></option>
+  <option value="10-15"></option>
+  <option value="12-15"></option>
+  <option value="13-15"></option>
+  <option value="14-15"></option>
+</datalist>
+<datalist id="ptsOpts21">
+  <option value="21-15, 21-17"></option>
+  <option value="21-18, 21-19"></option>
+  <option value="21-18, 19-21, 21-16"></option>
+  <option value="16-21, 18-21"></option>
+  <option value="21-19, 17-21, 18-21"></option>
+</datalist>
+<script>
+const D=['date','日付','d'],
+  N=(k,l,a=1,b=5,st,kd)=>[k,l,'n',a,b,st,kd],
+  NI=(k,l,a=0,b=9999)=>[k,l,'n',a,b,0,'i'],
+  G=(k,l)=>N(k,l,1,5,1,'g'),
+  B=(k,l)=>N(k,l,1,5,1,'b'),
+  T=(k,l)=>[k,l,'t'],
+  TA=(k,l)=>[k,l,'ta'],
+  O=(k,l,o)=>[k,l,'s',0,0,o],
+  TM=(k,l)=>[k,l,'m'],
+  OD=(k,l)=>[k,l,'o'];
+
+const THEMES=['攻撃・連続スマッシュ','レシーブ・守備','フットワーク・スタミナ','ゲーム展開・判断力','攻守の切り替え','総合ゲーム練習','完全休養'];
+const DEF=['攻撃・連続スマッシュ','レシーブ・守備','フットワーク・スタミナ','ゲーム展開・判断力','完全休養','攻守の切り替え','総合ゲーム練習'];
+const KINDS=['通常練習','大会','休養日','筋トレ','自主練習','スポット参加'],
+  COL={'通常練習':'#0b9a82','大会':'#d33','休養日':'#889','筋トレ':'#e08a00','自主練習':'#3b82f6','スポット参加':'#a855f7'},
+  LCOL={daily:'#14b8a6',nutrition:'#f59e0b',supplements:'#06b6d4'};
+const GOAL_LV=['年間','月間','週間','日別'];
+const M_SCORES=['2-0','2-1','1-2','0-2','1-0','0-1','棄権勝','棄権敗'];
+const NEXT_ROUNDS=['1回戦','2回戦','3回戦','準々決勝','準決勝','決勝'];
+const RESULT_OPTS=['優勝','準優勝','3位','ベスト4','ベスト8','ベスト16','ベスト32','予選1位通過','予選2位通過','予選リーグ敗退','1回戦敗退','2回戦敗退','3回戦敗退','リーグ全勝','棄権'];
+const PTS_QUICK_15=['15-8','15-10','15-11','15-12','15-13','15-14','14-15','13-15','12-15','11-15','10-15','8-15','15-10, 15-12','15-11, 13-15, 15-12','12-15, 13-15'];
+const PTS_QUICK_21=['21-15','21-17','21-18','21-19','19-21','18-21','17-21','15-21','21-15, 21-18','21-18, 19-21, 21-16','17-21, 18-21'];
+
+const S={
+  daily:{f:[D,N('sleepH','睡眠時間h',2,12,.5),G('sleepQ','睡眠満足度'),B('fatigue','疲労度'),B('sore','筋肉痛'),G('mot','モチベーション'),G('light','身体の軽さ'),NI('rhr','安静時心拍bpm',30,150),N('wt','体重kg',30,150),TA('memo','メモ')]},
+  training:{f:[D,O('kind','種類',KINDS),O('stat','状況',['予定','実施','中止']),T('circle','サークル名'),T('place','場所'),TM('start','開始'),TM('end','終了'),O('theme','テーマ',THEMES),NI('min','練習時間分',0,600),N('rpe','練習強度',1,10,1,'r'),G('foot','フットワーク'),G('smash','スマッシュ'),G('recv','レシーブ'),G('focus','集中力'),G('late','後半パフォーマンス'),G('sat','満足度'),B('tfat','練習後の疲労度'),TA('memo','メモ')]},
+  nutrition:{f:[D,TM('time','時刻'),T('name','食事名'),NI('kcal','kcal',0,5000),N('p','タンパク質g',0,300),N('fat','脂質g',0,300),N('c','炭水化物g',0,800),NI('water','水分ml',0,5000),G('full','満腹感'),G('gut','胃腸の調子'),TA('memo','メモ')]},
+  supplements:{f:[D,T('name','商品名'),T('maker','メーカー'),T('dose','摂取量'),O('timing','タイミング',['朝','練習前','練習中','練習後','夜']),T('ingr','成分'),T('amt','含有量'),T('purpose','目的'),O('taken','摂取',['した','忘れた'])]},
+  goals:{f:[D,O('level','階層',GOAL_LV),T('title','目標'),NI('pct','達成率%',0,100)]},
+  tournaments:{f:[D,T('name','大会名'),T('event','種目'),T('place','開催場所'),O('imp','重要度',['高','中','低']),T('goal','目標'),T('result','最終結果（自動集計可）'),T('opp','代表対戦相手（単一記録用）'),O('score','代表スコア（単一記録用）',['2-0','2-1','1-2','0-2']),TA('memo','振り返り')]},
+  reviews:{f:[D,O('kind','種類',['週次','月次','大会後','年間']),TA('memo','内容')]},
+  circles:{f:[['date','開始日','d'],OD('to','終了日（空欄可）'),T('name','サークル名'),O('dow','曜日',['日','月','火','水','木','金','土']),TM('start','開始'),TM('end','終了'),T('place','場所'),O('theme','基本テーマ',THEMES),O('every','頻度',['毎週','隔週']),O('on','状態',['有効','無効'])]}
+};
+
+const TABS=[['home','ホーム'],['daily','体調'],['training','練習'],['tournaments','大会'],['circles','定期'],['nutrition','食事'],['supplements','サプリ'],['analysis','分析'],['goals','目標'],['reviews','振り返り'],['data','データ']],LB=Object.fromEntries(TABS);
+const NAV_TABS=[['home','ホーム'],['daily','体調'],['training','練習・大会'],['circles','定期'],['nutrition','食事'],['supplements','サプリ'],['analysis','分析'],['goals','目標'],['reviews','振り返り'],['data','データ']];
+const ST=[...Object.keys(S),'settings'];
+
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const p2=n=>String(n).padStart(2,'0'),fmt=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`,nowHM=()=>{const d=new Date();return `${p2(d.getHours())}:${p2(d.getMinutes())}`};
+const ago=i=>{const d=new Date();d.setDate(d.getDate()-i);return fmt(d)},today=()=>ago(0);
+const shiftD=(ds,delta)=>{const[y,m,d]=ds.split('-').map(Number);return fmt(new Date(y,m-1,d+delta))};
+const diff=(a,b)=>{const[x,y,z]=a.split('-').map(Number),[u,v,w]=b.split('-').map(Number);return Math.round((Date.UTC(u,v-1,w)-Date.UTC(x,y-1,z))/864e5)};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+const avg=a=>a.reduce((x,y)=>x+y,0)/a.length,med=a=>{const s=[...a].sort((x,y)=>x-y),n=s.length;return n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2};
+const calcMin=(s,e)=>{if(!s||!e||!/^\d{2}:\d{2}/.test(s)||!/^\d{2}:\d{2}/.test(e))return null;const[sh,sm]=s.split(':').map(Number),[eh,em]=e.split(':').map(Number);let d=(eh*60+em)-(sh*60+sm);if(d<0)d+=1440;return d>0&&d<=600?d:null};
+
+const DB=new Promise((ok,ng)=>{
+  const r=indexedDB.open('rally',2);
+  r.onupgradeneeded=()=>{for(const k of ST)if(!r.result.objectStoreNames.contains(k))r.result.createObjectStore(k,{keyPath:'id'})};
+  r.onsuccess=()=>ok(r.result);
+  r.onerror=()=>ng(r.error);
+});
+const tx=async(s,m,f)=>{const d=await DB;return new Promise((ok,ng)=>{const t=d.transaction(s,m),o=f(t);t.oncomplete=()=>ok(o&&o.result);t.onerror=t.onabort=()=>ng(t.error)})};
+const all=s=>tx(s,'readonly',t=>t.objectStore(s).getAll()),put=(s,r)=>tx(s,'readwrite',t=>t.objectStore(s).put(r)),del=(s,id)=>tx(s,'readwrite',t=>t.objectStore(s).delete(id));
+async function restore(j){
+  const d=await DB;
+  return new Promise((ok,ng)=>{
+    const t=d.transaction(ST,'readwrite');
+    for(const k of ST){t.objectStore(k).clear();(j.data[k]||[]).forEach(r=>t.objectStore(k).put(r))}
+    t.oncomplete=ok;t.onabort=t.onerror=()=>ng(t.error);
+  });
+}
+
+let tab='home',edit=null,editPhoto=null,editMatches=[],editDrawPhotos=[],trnSyncLoad=false,trnSyncMin='',trnSyncRpe=8;
+let per=30,rows={},mo=today().slice(0,7),selD=today(),qFilter='',showLim=50;
+let homeCalOpen=true,subCalOpen=false,goalTreeMode=true,hideSpotlight=false;
+let cxKey='daily:sleepH',cyKey='training:late',cLag=0;
+let XP=[],CP=[],tcxAutoRpe=true,csvOverwrite=false;
+
+async function load(){
+  for(const k of ST)rows[k]=(await all(k)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0));
+  applyTheme();
+  const allTh=allThemeOptions();
+  S.training.f.find(x=>x[0]=='theme')[5]=allTh;
+  S.circles.f.find(x=>x[0]=='theme')[5]=allTh;
+}
+const getSet=(id,fb)=>{const r=(rows.settings||[]).find(x=>x.id==id);return r&&r.v!==undefined?r.v:fb};
+const setSet=async(id,v)=>{const n=Date.now(),o=(rows.settings||[]).find(x=>x.id==id);await put('settings',{id,v,createdAt:o?.createdAt||n,updatedAt:n})};
+const themes=()=>{const v=getSet('theme',DEF);return Array.isArray(v)&&v.length==7?v:DEF};
+const allThemeOptions=()=>{const s=new Set([...THEMES,...themes(),...getSet('customThemes',[])]);return[...s].filter(Boolean)};
+const phase=d=>d>=15?'競技力向上・強化':d>=8?'試合特異的練習・負荷調整':d>=4?'練習量を減らし質を維持':d>=1?'軽い刺激・休養':'当日：ウォームアップ・補給・試合';
+
+function applyTheme(){
+  const th=getSet('uiTheme','auto');
+  if(th=='light'||th=='dark')document.documentElement.dataset.theme=th;
+  else delete document.documentElement.dataset.theme;
+}
+
+// PWA Icon & Manifest Bootstrap
+(function initPWA(){
+  try{
+    const c=document.createElement('canvas');c.width=c.height=180;
+    const g=c.getContext('2d');
+    g.fillStyle='#0b6b5b';
+    g.beginPath();g.roundRect?g.roundRect(0,0,180,180,38):g.rect(0,0,180,180);g.fill();
+    g.fillStyle='#ffffff';
+    g.beginPath();g.moveTo(90,132);g.lineTo(48,54);g.lineTo(72,54);g.lineTo(90,104);g.lineTo(108,54);g.lineTo(132,54);g.closePath();g.fill();
+    g.fillStyle='#e8b800';
+    g.beginPath();g.arc(90,136,17,0,Math.PI*2);g.fill();
+    const png=c.toDataURL('image/png');
+    $('#atico').href=png;
+    const mf={name:'RALLY バドミントン管理',short_name:'RALLY',display:'standalone',start_url:'.',background_color:'#f2f5f3',theme_color:'#0b6b5b',icons:[{src:png,sizes:'180x180',type:'image/png'}]};
+    $('#mf').href='data:application/manifest+json;charset=utf-8,'+encodeURIComponent(JSON.stringify(mf));
+  }catch(e){}
+})();
+
+// Baseline RHR (14-day median of daily averages, requires >=7 days)
+function base(refD=today()){
+  const m={};
+  rows.daily.forEach(r=>{const d=diff(r.date,refD);if(r.rhr!=null&&d>=0&&d<14)(m[r.date]=m[r.date]||[]).push(r.rhr)});
+  const v=Object.values(m).map(avg);
+  return v.length>=7?med(v):null;
+}
+
+// Training Load (sRPE = min * rpe) & ACWR Engine
+function trainLoadMap(){
+  const m={};let first=null;
+  rows.training.forEach(r=>{
+    if(!r.date||r.stat=='予定'||r.stat=='中止'||r.kind=='休養日')return;
+    const mn=+(r.min||0),rp=+(r.rpe||0);
+    if(mn>0&&rp>0){
+      m[r.date]=(m[r.date]||0)+mn*rp;
+      if(!first||r.date<first)first=r.date;
+    }
+  });
+  return{m,first};
+}
+
+function workloadStats(refD=today()){
+  const{m,first}=trainLoadMap();
+  let sum7=0,sum28=0;
+  for(let i=0;i<28;i++){
+    const v=m[shiftD(refD,-i)]||0;
+    if(i<7)sum7+=v;
+    sum28+=v;
+  }
+  const span=first&&first<=refD?diff(first,refD)+1:0;
+  const cDays=Math.min(28,Math.max(7,span));
+  let cSum=0;
+  for(let i=0;i<cDays;i++)cSum+=m[shiftD(refD,-i)]||0;
+  const acuteAvg=sum7/7,chronicAvg=cDays>=7?cSum/cDays:0;
+  const acwr=(span>=7&&chronicAvg>=20)?+(acuteAvg/chronicAvg).toFixed(2):null;
+  const acwrLabel=acwr==null?'データ蓄積中':acwr<0.8?'低負荷・回復域':acwr<=1.3?'適正域':acwr<=1.5?'やや高負荷':'負荷急増警戒';
+  const prevLoad=Math.round(m[shiftD(refD,-1)]||0),todayLoad=Math.round(m[refD]||0);
+  let streak=0;
+  const stOff=todayLoad>0?0:1;
+  for(let i=stOff;i<30;i++){if((m[shiftD(refD,-i)]||0)>0)streak++;else break}
+  return{m,sum7:Math.round(sum7),sum28:Math.round(sum28),acuteAvg,chronicAvg,acwr,acwrLabel,prevLoad,todayLoad,streak,span};
+}
+
+function idxDetail(L,b,n){
+  const ws=workloadStats(L?L.date:today());
+  if(!L)return{score:null,bodyIdx:null,adj:0,reasons:[],ws};
+  const v=[],a=(x,f)=>{if(x!=null)v.push(f(x))};
+  a(L.sleepH,x=>Math.min(x/8,1)*100);
+  a(L.sleepQ,x=>(x-1)*25);
+  a(L.fatigue,x=>(5-x)*25);
+  a(L.sore,x=>(5-x)*25);
+  a(L.mot,x=>(x-1)*25);
+  a(L.light,x=>(x-1)*25);
+  if(b!=null)a(L.rhr,x=>100-Math.min(Math.max((x-b)*10,0),100));
+  const bodyIdx=(v.length>=3&&n>=7)?Math.round(avg(v)):null;
+  let adj=0;const reasons=[];
+  if(ws.acwr!=null){
+    if(ws.acwr>1.5){adj-=10;reasons.push(`ACWR ${ws.acwr}（急増-10）`)}
+    else if(ws.acwr>1.3){adj-=5;reasons.push(`ACWR ${ws.acwr}（高負荷-5）`)}
+    else if(ws.acwr>=0.8){adj+=2;reasons.push(`ACWR ${ws.acwr}（適正+2）`)}
+  }
+  if(ws.prevLoad>=900){adj-=8;reasons.push(`前日超高負荷 ${ws.prevLoad}AU（-8）`)}
+  else if(ws.prevLoad>=600){adj-=4;reasons.push(`前日高負荷 ${ws.prevLoad}AU（-4）`)}
+  if(ws.streak>=5){adj-=3;reasons.push(`${ws.streak}日連続練習（-3）`)}
+  const score=bodyIdx==null?null:Math.max(0,Math.min(100,bodyIdx+adj));
+  return{score,bodyIdx,adj,reasons,ws,vLen:v.length};
+}
+
+function coach(dn){
+  const L=rows.daily[0];
+  if(!L||diff(L.date,today())>2)return{msg:'直近2日以内の体調記録がありません（データ不足）'};
+  const th=themes()[new Date().getDay()],b=base(),ws=workloadStats(today()),why=[];
+  let k=0;const f=(c,m,w=1)=>{if(c){k+=w;why.push(m)}};
+  f(L.fatigue>=4,'疲労感が高い');
+  f(L.sore>=4,'筋肉痛が強い');
+  f(L.sleepH!=null&&L.sleepH<6,'睡眠6時間未満');
+  f(b!=null&&L.rhr!=null&&L.rhr>=b+5,`安静時心拍が基準(${Math.round(b)}bpm)より+5以上`);
+  f(ws.acwr!=null&&ws.acwr>1.5,`練習負荷が急増中（ACWR ${ws.acwr}：怪我・疲労警戒）`,2);
+  f(ws.acwr!=null&&ws.acwr>1.3&&ws.acwr<=1.5,`直近7日の練習負荷がやや高め（ACWR ${ws.acwr}）`,1);
+  f(ws.prevLoad>=720,`前日に高負荷の練習を実施（${ws.prevLoad} AU）`,1);
+  f(ws.streak>=5,`${ws.streak}日連続で練習中（回復優先を推奨）`,1);
+  if(dn!=null&&dn<=7)f(1,`大会まで${dn}日：${phase(dn)}`,dn<=3?2:1);
+  const r=th.includes('休養');
+  return{theme:th,rpe:r?null:k>=3?2:k>=2?3:k?4:5,min:r?null:k>=3?60:k>=2?75:k?90:120,why};
+}
+
+function backupBanner(){
+  const total=Object.keys(S).reduce((s,k)=>s+(rows[k]?.length||0),0);
+  const bkDays=+getSet('bkDays',7);
+  if(!total||!bkDays)return '';
+  const last=getSet('lastBackup',null);
+  if(!last)return `<div class="card warn"><div class=mu>データ保護リマインド</div><b>JSONバックアップがまだ作成されていません</b><div class=mu>ブラウザのデータ消去に備え、定期的なバックアップを推奨します（現在 ${total} 件の記録）</div><button class=xs data-a=bk>今すぐバックアップ</button>${canShareFile()?'<button class="xs s" data-a=bksh>共有シートで保存</button>':''}</div>`;
+  const el=Math.floor((Date.now()-last)/864e5);
+  if(el<bkDays)return '';
+  return `<div class="card warn"><div class=mu>データ保護リマインド</div><b>前回のバックアップから ${el} 日経過しています</b><div class=mu>最終保存：${fmt(new Date(last))}</div><button class=xs data-a=bk>今すぐバックアップ</button>${canShareFile()?'<button class="xs s" data-a=bksh>共有シートで保存</button>':''}</div>`;
+}
+
+// 1. Weekly Theme Editor Modal & Home Strip
+function weeklyStripHTML(){
+  const th=themes(),tdow=new Date().getDay(),ord=[1,2,3,4,5,6,0];
+  return `<div class=wstrip>${ord.map(i=>`<button type=button class="wcell${i==tdow?' on':''}" data-a=wtheme title="${'日月火水木金土'[i]}曜: ${esc(th[i])}"><b>${'日月火水木金土'[i]}</b>${esc(th[i].replace(/・.*/,''))}</button>`).join('')}</div>`;
+}
+
+function openWeeklyThemesModal(){
+  const cur=themes().slice(),tdow=new Date().getDay(),ord=[1,2,3,4,5,6,0];
+  const w=document.createElement('div');w.className='modal-wrap';
+  const renderModal=()=>{
+    const opts=allThemeOptions();
+    w.innerHTML=`<div class="card modal-card">
+      <h3><span>週間テーマの一括設定</span><button type=button class="s xs" data-wm=reset>初期値に戻す</button></h3>
+      <div class=mu style="margin-bottom:8px">曜日ごとの基本テーマを設定します。「自由入力」から独自のテーマも追加できます。</div>
+      ${ord.map(dow=>{
+        const v=cur[dow],list=opts.includes(v)?opts:[...opts,v];
+        return `<div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">
+          <b style="width:52px;font-size:13px;color:${dow==tdow?'var(--ac)':'var(--fg)'}">${'日月火水木金土'[dow]}曜${dow==tdow?'★':''}</b>
+          <select data-wdow=${dow} style="flex:1;margin:0;font-size:14px;padding:6px">${list.map(o=>`<option${o==v?' selected':''}>${esc(o)}</option>`).join('')}</select>
+          <button type=button class="s xs" data-wcustom=${dow} style="margin:0;white-space:nowrap">自由入力</button>
+        </div>`;
+      }).join('')}
+      <div style="margin-top:12px">
+        <button type=button data-wm=save>一括保存</button>
+        <button type=button class=s data-wm=close>キャンセル</button>
+      </div>
+    </div>`;
+  };
+  renderModal();
+  w.addEventListener('change',e=>{
+    const d=e.target.dataset.wdow;
+    if(d!=null)cur[+d]=e.target.value;
+  });
+  w.addEventListener('click',async e=>{
+    if(e.target===w){w.remove();return}
+    const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.wcustom!=null){
+      const dow=+b.dataset.wcustom;
+      const nv=await dlg(`${'日月火水木金土'[dow]}曜のカスタムテーマを入力`,cur[dow]);
+      if(nv&&nv.trim()){
+        const val=nv.trim();cur[dow]=val;
+        const ct=getSet('customThemes',[]);
+        if(!THEMES.includes(val)&&!ct.includes(val))await setSet('customThemes',[...ct,val]);
+        renderModal();
+      }
+      return;
+    }
+    const act=b.dataset.wm;
+    if(act=='reset'){DEF.forEach((v,i)=>cur[i]=v);renderModal()}
+    else if(act=='save'){await setSet('theme',cur);w.remove();toast('週間テーマを保存しました');draw()}
+    else if(act=='close')w.remove();
+  });
+  document.body.append(w);
+}
+
+// 2. Home Today's Recording Checklist
+function dayDigest(ds){
+  const dRec=rows.daily.find(r=>r.date==ds);
+  const tRecs=rows.training.filter(r=>r.date==ds);
+  const trnDone=tRecs.filter(r=>r.stat!='予定'&&r.stat!='中止');
+  const trnPlan=tRecs.filter(r=>r.stat=='予定');
+  const cOccs=occ(ds);
+  const trns=rows.tournaments.filter(r=>r.date==ds);
+  const nRecs=rows.nutrition.filter(r=>r.date==ds);
+  const sRecs=rows.supplements.filter(r=>r.date==ds);
+  const totKcal=Math.round(nRecs.reduce((s,r)=>s+(+r.kcal||0),0));
+  const totP=+nRecs.reduce((s,r)=>s+(+r.p||0),0).toFixed(1);
+  const totF=+nRecs.reduce((s,r)=>s+(+r.fat||0),0).toFixed(1);
+  const totC=+nRecs.reduce((s,r)=>s+(+r.c||0),0).toFixed(1);
+  const totW=Math.round(nRecs.reduce((s,r)=>s+(+r.water||0),0));
+  const totMin=trnDone.reduce((s,r)=>s+(+r.min||0),0);
+  const totLoad=Math.round(trnDone.reduce((s,r)=>s+(r.kind!='休養日'?(+r.min||0)*(+r.rpe||0):0),0));
+  const takenCnt=sRecs.filter(r=>r.taken!='忘れた').length;
+  const forgotCnt=sRecs.filter(r=>r.taken=='忘れた').length;
+  return{dRec,tRecs,trnDone,trnPlan,cOccs,trns,nRecs,sRecs,totKcal,totP,totF,totC,totW,totMin,totLoad,takenCnt,forgotCnt};
+}
+
+function homeCheckCard(t){
+  const dg=dayDigest(t);
+  const sPresets=getSet('presets_supplements',[]);
+  const unloggedSupp=sPresets.filter(p=>!dg.sRecs.some(r=>r.name&&p.fields?.name&&r.name==p.fields.name));
+  const unrecCircle=dg.cOccs.find(c=>!dg.tRecs.some(r=>r.circle==c.name));
+  const doneCnt=(dg.dRec?1:0)+(dg.trnDone.length||dg.trns.length?1:0)+(dg.nRecs.length?1:0)+(dg.sRecs.length?1:0);
+
+  return `<div class=card>
+    <h3><span>今日の記録チェック</span><span class="badge ${doneCnt==4?'ok':''}">${doneCnt} / 4 カテゴリ記録済</span></h3>
+    <div class=chk-list>
+      <div class=chk-item>
+        <div class=chk-head><b>体調</b><span class="badge ${dg.dRec?'ok':'pend'}">${dg.dRec?'✓ 記録済':'未記録'}</span></div>
+        <div class=mu>${dg.dRec?[dg.dRec.sleepH!=null?`睡眠${dg.dRec.sleepH}h`:'',dg.dRec.fatigue!=null?`疲労${dg.dRec.fatigue}`:'',dg.dRec.rhr!=null?`心拍${dg.dRec.rhr}bpm`:''].filter(Boolean).join('・')||'記録あり':'起床時の睡眠・疲労・心拍を記録'}</div>
+        <div>${dg.dRec?`<button class="s xs" data-a=goedit data-t=daily data-id="${esc(dg.dRec.id)}">編集</button>`:`<button class=xs data-a=go data-t=daily data-d=${t}>記録する</button>`}</div>
+      </div>
+      <div class=chk-item>
+        <div class=chk-head><b>練習・大会</b><span class="badge ${dg.trnDone.length||dg.trns.length?'ok':'pend'}">${dg.trnDone.length||dg.trns.length?`✓ ${dg.trnDone.length+dg.trns.length}件`:(unrecCircle||dg.trnPlan.length?'予定あり':'未記録')}</span></div>
+        <div class=mu>${dg.trnDone.length?`計${dg.totMin}分 ／ 負荷 ${dg.totLoad} AU`:unrecCircle?`定期：${esc(unrecCircle.name)}`:dg.trns.length?`大会：${esc(dg.trns[0].name)}`:dg.trnPlan.length?'予定メニューあり':'今日の練習または休養を記録'}</div>
+        <div>${unrecCircle?`<button class=xs data-a=rec data-id="${esc(unrecCircle.id)}" data-d=${t}>定期実績を記録</button>`:''}<button class="${unrecCircle?'s ':''}xs" data-a=go data-t=training data-d=${t}>${dg.trnDone.length?'追加・確認':'記録する'}</button></div>
+      </div>
+      <div class=chk-item>
+        <div class=chk-head><b>食事・水分</b><span class="badge ${dg.nRecs.length?'ok':'pend'}">${dg.nRecs.length?`✓ ${dg.nRecs.length}食`:'未記録'}</span></div>
+        <div class=mu>${dg.nRecs.length?`${dg.totKcal}kcal ／ P ${dg.totP}g ／ 水 ${dg.totW}ml`:'食事・PFC・水分補給を記録'}</div>
+        <div><button class="${dg.nRecs.length?'s ':''}xs" data-a=go data-t=nutrition data-d=${t}>${dg.nRecs.length?'食事を追加':'記録する'}</button></div>
+      </div>
+      <div class=chk-item>
+        <div class=chk-head><b>サプリ</b><span class="badge ${dg.sRecs.length?'ok':'pend'}">${dg.sRecs.length?`✓ 摂取${dg.takenCnt}件`:'未記録'}</span></div>
+        <div class=mu>${dg.sRecs.length?`摂取 ${dg.takenCnt}件${dg.forgotCnt?`（忘れ${dg.forgotCnt}件）`:''}`:(sPresets.length?`定番サプリ ${sPresets.length}種 登録済`:'サプリ・プロテインを記録')}</div>
+        <div>${unloggedSupp.length?`<button class=xs data-a=qpreall data-d=${t}>定番を一括記録(${unloggedSupp.length})</button>`:''}<button class="${unloggedSupp.length||dg.sRecs.length?'s ':''}xs" data-a=go data-t=supplements data-d=${t}>${dg.sRecs.length?'確認・追加':'記録する'}</button></div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function home(){
+  const t=today(),T=rows.tournaments.filter(x=>x.date>=t).sort((a,b)=>a.date.localeCompare(b.date))[0],dn=T?diff(t,T.date):null,c=coach(dn),L=rows.daily[0],n=new Set(rows.daily.map(r=>r.date)).size,det=idxDetail(L,base(),n),ws=workloadStats(t);
+  return `<h2><span>RALLY</span><span class=mu style="font-weight:400">${t}（${'日月火水木金土'[new Date().getDay()]}）</span></h2>`+
+  backupBanner()+
+  `<div class=card>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+      <div><div class=mu>今日の曜日テーマ（${'日月火水木金土'[new Date().getDay()]}曜）</div><b>${esc(themes()[new Date().getDay()])}</b></div>
+      <div><button class="s xs" data-a=theme>当日変更</button><button class="s xs" data-a=wtheme>週間一括設定</button></div>
+    </div>
+    ${weeklyStripHTML()}
+  </div>`+
+  homeCheckCard(t)+
+  `<div class=card><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><div><div class=mu>次の大会</div>${T?`<b>${esc(T.name)}</b>${T.event?`（${esc(T.event)}）`:''} まであと <b>${dn}</b> 日<br><span class=mu>期分け：${phase(dn)}</span>`:'大会が未登録です'}</div><div>${T?`<button class="s xs" data-a=gotrn data-d=${T.date}>詳細を見る</button>`:`<button class="s xs" data-a=go data-t=tournaments>大会を登録</button>`}</div></div></div>
+  <div class=card><div class=mu>推定コンディション指数（体調＋練習負荷sRPE/ACWR反映・独自推定）</div><div class=big>${det.score==null?'データ不足':det.score}</div>
+  <div class=mu>${det.score==null?`体調記録7日分以上・3項目以上が必要です（現在 ${n}/7日分）`:`最新体調 ${L.date} ｜ 体調素点 ${det.bodyIdx} ${det.adj?(det.adj>0?`+${det.adj}`:det.adj):'±0'}${det.reasons.length?`（${det.reasons.join('・')}）`:''}`}</div>
+  <div class=kpis>
+    <div class=kpi><span class=mu>直近7日負荷 (sRPE)</span><b>${ws.sum7} AU</b></div>
+    <div class=kpi><span class=mu>負荷比 (ACWR)</span><b>${ws.acwr!=null?ws.acwr.toFixed(2):'-'}</b><span class=mu>${ws.acwrLabel}</span></div>
+    <div class=kpi><span class=mu>連続練習 / 前日負荷</span><b>${ws.streak}日 / ${ws.prevLoad}AU</b></div>
+  </div></div>
+  <div class=card><div class=mu>オフラインコーチの提案（自動確定されません）</div>${c.msg||`<b>${esc(c.theme)}</b> ${c.rpe!=null?`目標RPE ${c.rpe}・${c.min}分`:'完全休養・アクティブレスト'}<ul>${c.why.map(w=>`<li>${esc(w)}</li>`).join('')||'<li>目立った不調や過負荷は記録されていません</li>'}</ul><button data-a=adopt data-v="${esc(JSON.stringify({date:t,kind:c.rpe==null?'休養日':'通常練習',stat:'予定',theme:c.theme,rpe:c.rpe,min:c.min}))}">採用して練習記録へ</button>`}</div>`+
+  (homeCalOpen?cal(true):`<div class=card style="display:flex;justify-content:space-between;align-items:center"><b>📅 統合カレンダー</b><button class="s xs" data-a=toghcal>カレンダーを開く</button></div>`);
+}
+
+const HT={g:['','悪い','やや悪い','普通','良い','とても良い'],b:['','なし','軽い','普通','強い','非常に強い']};
+const inp0=([k,l,t,a,b,o],v,intMode)=>t=='s'
+  ?`<select data-k=${k}><option value="">-</option>${(v!=null&&v!==''&&!o.includes(v)?[...o,v]:o).map(x=>`<option${x==v?' selected':''}>${esc(x)}</option>`).join('')}</select>`
+  :`<input data-k=${k} type=${t=='d'?'date':t=='n'?'number':'text'} ${t=='n'?(intMode?`step=1 inputmode=numeric min=${a} max=${b}`:`step=any inputmode=decimal min=${a} max=${b}`):''} value="${esc(v??'')}">`;
+
+const inp=(f,v)=>{
+  const[k,,t,a,b,st,kd]=f;
+  if(t=='ta')return `<textarea data-k=${k} rows=4>${esc(v??'')}</textarea>`;
+  if(tab=='tournaments'&&k=='event')return `<input data-k=event list=eventOpts placeholder="シングルス / ダブルス / 団体戦 など" value="${esc(v??'')}">`;
+  if(tab=='tournaments'&&k=='result'){
+    const opts=RESULT_OPTS;
+    return `<input data-k=result list=resultOpts placeholder="候補から選択または自由入力" value="${esc(v??'')}">`+
+      `<select id=resQuick class=res-q><option value="">▼ 最終結果の候補（15種）から選択</option>${opts.map(o=>`<option value="${esc(o)}"${o==v?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
+  }
+  if(t=='m'){
+    if(v&&!/^\d{2}:\d{2}/.test(String(v)))return inp0([k,'','t'],v);
+    return `<input data-k=${k} type=time value="${esc(String(v??'').slice(0,5))}">`;
+  }
+  if(t=='o')return inp0([k,'','d'],v);
+  if(t=='n'&&st>0){
+    const x=[];for(let i=a;i<=b+1e-9;i+=st)x.push(+i.toFixed(2));
+    if(v!=null&&v!==''&&!x.includes(+v)){x.push(+v);x.sort((p,q)=>p-q)}
+    return `<select data-k=${k}><option value="">-</option>${x.map(n=>`<option value=${n}${n==v?' selected':''}>${n}${kd=='r'?(n==1?' 最も軽い':n==5?' 中程度':n==10?' 全力':''):kd&&HT[kd]?' '+(HT[kd][n]||''):''}</option>`).join('')}</select>`;
+  }
+  if(t=='n'&&kd=='i')return inp0(f,v,true);
+  return inp0(f,v,false);
+};
+
+const pre=s=>{
+  const e={date:selD||today()};
+  if(tab=='nutrition')e.time=nowHM();
+  if(tab=='training'){e.kind='通常練習';e.stat='実施'}
+  if(tab=='supplements')e.taken='した';
+  if(tab=='goals')e.level='週間';
+  if(tab=='reviews')e.kind='週次';
+  s.f.forEach(f=>{if(f[5]&&f[6]&&f[5]>0){const r=rows[tab].find(x=>x[f[0]]!=null);if(r)e[f[0]]=r[f[0]]}});
+  return e;
+};
+
+const occ=(d,sk)=>rows.circles.filter(c=>c.on!='無効'&&'日月火水木金土'[new Date(d+'T00:00:00').getDay()]==c.dow&&d>=c.date&&(!c.to||d<=c.to)&&!!(c.exc&&c.exc[d])==!!sk&&(c.every!='隔週'||Math.floor(diff(c.date,d)/7)%2==0));
+const exc=(c,d,on)=>{const e={...(c.exc||{})};on?e[d]=1:delete e[d];return put('circles',{...c,exc:e,updatedAt:Date.now()})};
+
+// Unified Calendar across all categories
+function cal(inHome=false){
+  const[y,m]=mo.split('-').map(Number),f=(new Date(y,m-1,1).getDay()+6)%7,n=new Date(y,m,0).getDate(),t=today();
+  const allCats=getSet('calAllCats',true);
+  let h=`<div class=card><div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px">
+    <div><button class="s xs" data-a=mv data-n=-1>◀</button><b> ${y}年${m}月 </b><button class="s xs" data-a=mv data-n=1>▶</button><button class="s xs" data-a=td>今日</button></div>
+    <div>
+      <button class="s xs" data-a=calmode>${allCats?'表示：全カテゴリ':'表示：練習・大会のみ'}</button>
+      ${inHome?'<button class="s xs" data-a=toghcal>隠す</button>':(tab!='training'&&tab!='tournaments'?'<button class="s xs" data-a=togcal>閉じる</button>':'')}
+    </div>
+  </div><div class=cg>`+[...'月火水木金土日'].map(x=>`<i>${x}</i>`).join('')+'<span></span>'.repeat(f);
+
+  for(let d=1;d<=n;d++){
+    const ds=`${y}-${p2(m)}-${p2(d)}`;
+    const hasTrn=rows.tournaments.some(r=>r.date==ds);
+    const cDots=[
+      ...rows.tournaments.filter(r=>r.date==ds).map(()=>[COL['大会'],0]),
+      ...rows.training.filter(r=>r.date==ds).map(r=>[COL[r.kind]||COL['通常練習'],0]),
+      ...occ(ds).map(()=>['#bbb',0])
+    ];
+    if(allCats){
+      if(rows.daily.some(r=>r.date==ds))cDots.push([LCOL.daily,1]);
+      if(rows.nutrition.some(r=>r.date==ds))cDots.push([LCOL.nutrition,1]);
+      if(rows.supplements.some(r=>r.date==ds))cDots.push([LCOL.supplements,1]);
+    }
+    h+=`<button class="d${ds==t?' t':''}${hasTrn?' htrn':''}${ds==selD?' sel':''}" data-a=day data-d=${ds}>${d}<br>${cDots.slice(0,6).map(([c,sq])=>`<u class="${sq?'sq':''}" style="background:${c}"></u>`).join('')}</button>`;
+  }
+  h+=`</div><div class=mu>`+Object.entries(COL).map(([k,c])=>`<u style="background:${c}"></u>${k}`).join(' ')+' <u style="background:#bbb"></u>定期予定'+
+    (allCats?` ｜ <u class=sq style="background:${LCOL.daily}"></u>体調 <u class=sq style="background:${LCOL.nutrition}"></u>食事 <u class=sq style="background:${LCOL.supplements}"></u>サプリ`:'')+
+    `</div></div>`;
+
+  if(selD){
+    const dg=dayDigest(selD);
+    h+=`<div class=card>
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+        <b>📅 ${selD}（${'日月火水木金土'[new Date(selD+'T00:00:00').getDay()]}）の統合サマリー</b>
+        <div class=chips style="margin:0">
+          ${dg.trns.length?`<button class=xs data-a=gotrn data-d=${selD}>🏆 大会詳細(${dg.trns.length})</button>`:`<button class="s xs" data-a=go data-t=tournaments data-d=${selD}>大会登録</button>`}
+          <button class="s xs" data-a=go data-t=daily data-d=${selD}>体調${dg.dRec?'✓':''}</button>
+          <button class="s xs" data-a=go data-t=training data-d=${selD}>練習(${dg.tRecs.length})</button>
+          <button class="s xs" data-a=go data-t=nutrition data-d=${selD}>食事(${dg.nRecs.length})</button>
+          <button class="s xs" data-a=go data-t=supplements data-d=${selD}>サプリ(${dg.sRecs.length})</button>
+        </div>
+      </div>
+      <div class=mu style="margin-bottom:8px">
+        体調：${dg.dRec?`睡眠${dg.dRec.sleepH??'-'}h・疲労${dg.dRec.fatigue??'-'}${dg.dRec.rhr?`・心拍${dg.dRec.rhr}`:''}`:'未記録'} ｜ 
+        練習：${dg.trnDone.length?`${dg.totMin}分（${dg.totLoad}AU）`:'実施なし'}${dg.trns.length?`・大会「${esc(dg.trns[0].name)}」`:''} ｜ 
+        食事：${dg.nRecs.length?`${dg.totKcal}kcal（P${dg.totP}/F${dg.totF}/C${dg.totC}・水${dg.totW}ml）`:'未記録'}
+      </div>`+
+      (occ(selD).map(c=>{
+        const done=rows.training.some(r=>r.date==selD&&r.circle==c.name);
+        return `<div class=it><b>定期：${esc(c.name)}</b> ${c.start||''}〜${c.end||''} ${esc(c.place||'')}${done?'<span class="badge ok">記録済</span>':''}<br><button class=xs data-a=rec data-id="${esc(c.id)}" data-d=${selD}>実績を記録</button><button class="s xs" data-a=skip data-id="${esc(c.id)}" data-d=${selD}>この日だけ休み</button><button class="s xs" data-a=spot data-id="${esc(c.id)}" data-d=${selD}>この日だけ別の予定</button><button class="s xs" data-a=split data-id="${esc(c.id)}" data-d=${selD}>この日以降を変更</button></div>`;
+      }).join('')||'<p class=mu style="margin:2px 0">この日の定期予定はありません</p>')+
+      occ(selD,1).map(c=>`<div class=it>休み設定中：${esc(c.name)} <button class="s xs" data-a=unskip data-id="${esc(c.id)}" data-d=${selD}>元に戻す</button></div>`).join('')+
+    `</div>`;
+  }
+  return h;
+}
+
+// 3. Daily Nutrition PFC, Calorie & Water Summary + Targets
+const DEF_NTARGET={kcal:2400,p:110,fat:65,c:340,water:2500};
+const activeNutriDate=()=>$('[data-k=date]')?.value||edit?.date||selD||today();
+
+function nutriSummaryHTML(ds){
+  const d=ds||activeNutriDate();
+  const dg=dayDigest(d);
+  const tg={...DEF_NTARGET,...getSet('nutriTargets',{})};
+  const pCal=dg.totP*4,fCal=dg.totF*9,cCal=dg.totC*4,mCal=pCal+fCal+cCal;
+  const pp=mCal?Math.round(pCal/mCal*100):0,fp=mCal?Math.round(fCal/mCal*100):0,cp=mCal?Math.max(0,100-pp-fp):0;
+  const meter=(lbl,val,goal,unit,warnOver)=>{
+    const pct=goal>0?Math.round(val/goal*100):0;
+    const rem=+(goal-val).toFixed(1);
+    const over=warnOver&&pct>115;
+    return `<div class=n-box>
+      <div class=mu style="display:flex;justify-content:space-between"><span>${lbl}</span><span>${pct}%</span></div>
+      <b style="font-size:14px">${val}<span class=mu> / ${goal}${unit}</span></b>
+      <div class=pbar><i class="${over?'over':''}" style="width:${Math.min(100,Math.max(0,pct))}%"></i></div>
+      <div class=mu>${rem>=0?`残り ${rem}${unit}`:`+${Math.abs(rem)}${unit} 超過`}</div>
+    </div>`;
+  };
+  return `<div class=card>
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px">
+      <div><b>🍽 ${d} の日別PFC・水分集計</b><span class=badge>${dg.nRecs.length}食</span></div>
+      <div>
+        <button type=button class="s xs" data-a=ndmv data-n=-1>◀前日</button>
+        <button type=button class="s xs" data-a=ndtd>今日</button>
+        <button type=button class="s xs" data-a=ndmv data-n=1>翌日▶</button>
+        <button type=button class="s xs" data-a=ntarget>⚙ 目標設定</button>
+      </div>
+    </div>
+    <div class=n-grid>
+      ${meter('カロリー',dg.totKcal,tg.kcal,'kcal',true)}
+      ${meter('タンパク質(P)',dg.totP,tg.p,'g',false)}
+      ${meter('脂質(F)',dg.totF,tg.fat,'g',true)}
+      ${meter('炭水化物(C)',dg.totC,tg.c,'g',false)}
+      ${meter('水分合計',dg.totW,tg.water,'ml',false)}
+    </div>
+    <div style="margin-top:8px">
+      <div class=mu style="display:flex;justify-content:space-between;flex-wrap:wrap">
+        <span>PFCエネルギー比：<b>P ${pp}%</b> ／ <b>F ${fp}%</b> ／ <b>C ${cp}%</b></span>
+        <span>競技目安 P 15-20% / F 20-25% / C 55-65%</span>
+      </div>
+      <div class=pfc-bar>
+        <span style="width:${pp}%;background:#0b9a82" title="P ${pp}%"></span>
+        <span style="width:${fp}%;background:#e08a00" title="F ${fp}%"></span>
+        <span style="width:${cp}%;background:#3b82f6" title="C ${cp}%"></span>
+      </div>
+    </div>
+  </div>`;
+}
+
+function openNutriTargetModal(){
+  const tg={...DEF_NTARGET,...getSet('nutriTargets',{})};
+  const latestWt=(rows.daily.find(r=>r.wt!=null)||{}).wt;
+  const w=document.createElement('div');w.className='modal-wrap';
+  w.innerHTML=`<div class="card modal-card">
+    <h3>1日の栄養・水分目標設定</h3>
+    <div class=mu style="margin-bottom:8px">バドミントン選手向けの目安（体重1kgあたり約38kcal・P 1.8g・水分40ml）から自動計算もできます。</div>
+    <button type=button class="s xs" id=ntAutoBtn style="margin-bottom:10px">⚡ ${latestWt?`最新体重(${latestWt}kg)`:'標準体重(65kg)'}から自動計算</button>
+    <div class=g>
+      <label>目標カロリー (kcal)<input type=number id=nt_kcal min=500 max=8000 step=50 value="${tg.kcal}"></label>
+      <label>水分目標 (ml)<input type=number id=nt_water min=500 max=10000 step=100 value="${tg.water}"></label>
+      <label>タンパク質 P (g)<input type=number id=nt_p min=20 max=400 step=1 value="${tg.p}"></label>
+      <label>脂質 F (g)<input type=number id=nt_fat min=10 max=300 step=1 value="${tg.fat}"></label>
+      <label class=full>炭水化物 C (g)<input type=number id=nt_c min=50 max=1200 step=5 value="${tg.c}"></label>
+    </div>
+    <button type=button id=ntSaveBtn>目標を保存</button>
+    <button type=button class=s id=ntCloseBtn>キャンセル</button>
+  </div>`;
+  w.onclick=async e=>{
+    if(e.target===w||e.target.id=='ntCloseBtn'){w.remove();return}
+    if(e.target.id=='ntAutoBtn'){
+      const wt=latestWt||65;
+      const kc=Math.round(wt*38/50)*50,pr=Math.round(wt*1.8),ft=Math.round(kc*0.24/9),cb=Math.max(50,Math.round((kc-pr*4-ft*9)/4)),wa=Math.round(wt*40/100)*100;
+      w.querySelector('#nt_kcal').value=kc;
+      w.querySelector('#nt_p').value=pr;
+      w.querySelector('#nt_fat').value=ft;
+      w.querySelector('#nt_c').value=cb;
+      w.querySelector('#nt_water').value=wa;
+      return;
+    }
+    if(e.target.id=='ntSaveBtn'){
+      const ntg={
+        kcal:Math.max(500,+w.querySelector('#nt_kcal').value||2400),
+        p:Math.max(10,+w.querySelector('#nt_p').value||110),
+        fat:Math.max(10,+w.querySelector('#nt_fat').value||65),
+        c:Math.max(20,+w.querySelector('#nt_c').value||340),
+        water:Math.max(500,+w.querySelector('#nt_water').value||2500)
+      };
+      await setSet('nutriTargets',ntg);w.remove();toast('栄養目標を保存しました');draw();
+    }
+  };
+  document.body.append(w);
+}
+
+// 4. Multi-Match Tournament Records, Win/Loss Stats & Training Sync
+function parseGameScore(sc){
+  if(!sc)return null;
+  const m=String(sc).match(/^(\d+)-(\d+)$/);
+  return m?[+m[1],+m[2]]:null;
+}
+
+function inferWL(sc,fallback='勝'){
+  if(!sc)return fallback;
+  if(sc=='棄権勝')return '勝';
+  if(sc=='棄権敗')return '敗';
+  const g=parseGameScore(sc);
+  if(g){if(g[0]>g[1])return '勝';if(g[0]<g[1])return '敗'}
+  return fallback;
+}
+
+function nextSlotGuess(curSlot){
+  const map={'D1(第1複)':'S1(第1単)','S1(第1単)':'D2(第2複)','D2(第2複)':'S2(第2単)','S2(第2単)':'D3(第3複)','D3(第3複)':'S3(第3単)','ダブルス':'シングルス','シングルス':'ダブルス','1試合目':'2試合目','2試合目':'3試合目'};
+  return map[curSlot]||'2試合目';
+}
+
+function initTournamentFormState(rec){
+  if(rec&&Array.isArray(rec.matches)&&rec.matches.length){
+    editMatches=rec.matches.map(m=>({...m,id:m.id||uid()}));
+  }else{
+    editMatches=[];
+  }
+  editDrawPhotos=rec&&Array.isArray(rec.drawPhotos)?rec.drawPhotos.slice():[];
+  const linked=rec?.id?rows.training.find(t=>t.id=='trn_'+rec.id):null;
+  trnSyncLoad=!!linked||(editMatches.length>0);
+  trnSyncMin=linked?.min||(editMatches.length?editMatches.length*35:'');
+  trnSyncRpe=linked?.rpe||(rec?.imp=='高'?9:8);
+}
+
+function syncMatchesFromDOM(){
+  if(tab!='tournaments'||!$('#matchArea'))return;
+  const cards=$$('#matchArea .mrow');
+  editMatches=cards.map((el,i)=>({
+    id:el.dataset.mid||editMatches[i]?.id||uid(),
+    round:el.querySelector('[data-mk=round]')?.value.trim()||'',
+    slot:el.querySelector('[data-mk=slot]')?.value.trim()||'',
+    wl:el.querySelector('[data-mk=wl]')?.value||'勝',
+    score:el.querySelector('[data-mk=score]')?.value||'',
+    opp:el.querySelector('[data-mk=opp]')?.value.trim()||'',
+    pts:el.querySelector('[data-mk=pts]')?.value.trim()||'',
+    note:el.querySelector('[data-mk=note]')?.value.trim()||''
+  }));
+  const scChk=$('#trnSyncChk'),scMin=$('#trnSyncMin'),scRpe=$('#trnSyncRpe');
+  if(scChk)trnSyncLoad=scChk.checked;
+  if(scMin)trnSyncMin=scMin.value;
+  if(scRpe)trnSyncRpe=+scRpe.value||8;
+}
+
+function summarizeMatchesText(ms){
+  const valid=(ms||[]).filter(m=>m.round||m.opp||m.score||m.slot);
+  if(!valid.length)return '';
+  const w=valid.filter(m=>m.wl=='勝').length,l=valid.filter(m=>m.wl=='敗').length;
+  const last=valid[valid.length-1];
+  let tail='';
+  if(last?.round){
+    if(last.round=='決勝'&&last.wl=='勝')tail='・優勝';
+    else if(last.round=='決勝'&&last.wl=='敗')tail='・準優勝';
+    else if(last.round=='準決勝'&&last.wl=='敗')tail='・ベスト4';
+    else if(last.round=='準々決勝'&&last.wl=='敗')tail='・ベスト8';
+    else tail=`・最終:${last.round}`;
+  }
+  return `${w}勝${l}敗${tail}`;
+}
+
+function renderMatchRowsHTML(){
+  const rule=getSet('matchPtsRule',15);
+  const ptsListId=rule==21?'ptsOpts21':'ptsOpts15';
+  const ptsQuick=rule==21?PTS_QUICK_21:PTS_QUICK_15;
+  const ptsPh=rule==21?'例: 21-18, 19-21, 21-16':'例: 15-11, 13-15, 15-12';
+  if(!editMatches.length)return `<p class=mu style="margin:6px 0">「＋ 試合を追加」から1回戦・2回戦・予選リーグなどを追加できます。団体戦で同じラウンド（例：1回戦）に2回出る場合は、各試合の「＋同ラウンド追加」を使ってください。</p>`;
+  return editMatches.map((m,i)=>`<div class=mrow data-mid="${esc(m.id)}">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;margin-bottom:4px">
+      <b style="font-size:13px">第${i+1}試合${m.round?`（${esc(m.round)}${m.slot?'・'+esc(m.slot):''}）`:''}</b>
+      <div>
+        <button type=button class="s xs" data-a=dupm data-i=${i} title="団体戦などで同じラウンドにもう1試合追加">＋同ラウンド追加</button>
+        ${i>0?`<button type=button class="s xs" data-a=mvm data-i=${i} data-d=-1>▲</button>`:''}
+        ${i<editMatches.length-1?`<button type=button class="s xs" data-a=mvm data-i=${i} data-d=1>▼</button>`:''}
+        <button type=button class="s xs" data-a=delm data-i=${i}>削除</button>
+      </div>
+    </div>
+    <div class=mrow-grid>
+      <label>ラウンド<input list=roundOpts data-mk=round placeholder="1回戦 / 予選1" value="${esc(m.round||'')}"></label>
+      <label>出場枠・種別<input list=slotOpts data-mk=slot placeholder="D1 / S1 / 2試合目" value="${esc(m.slot||'')}"></label>
+      <label>勝敗<select data-mk=wl>${['勝','敗','引分'].map(o=>`<option${o==m.wl?' selected':''}>${o}</option>`).join('')}</select></label>
+      <label>ゲーム数<select data-mk=score><option value="">-</option>${M_SCORES.map(o=>`<option${o==m.score?' selected':''}>${o}</option>`).join('')}</select></label>
+      <label class=full>対戦相手・チーム<input data-mk=opp placeholder="選手名 / ペア・対戦チーム名" value="${esc(m.opp||'')}"></label>
+      <label class=full>詳細ポイント（${rule}点制候補あり）・試合メモ
+        <div style="display:grid;grid-template-columns:1fr auto;gap:6px;margin-bottom:4px">
+          <input list="${ptsListId}" data-mk=pts placeholder="${ptsPh}" value="${esc(m.pts||'')}">
+          <select data-mk=ptspick style="width:auto;min-width:112px;font-size:13px;padding:5px"><option value="">＋${rule}点スコア</option>${ptsQuick.map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select>
+        </div>
+        <input data-mk=note placeholder="配球・良かった点・課題" value="${esc(m.note||'')}">
+      </label>
+    </div>
+  </div>`).join('');
+}
+
+function renderDrawPhotoPreviewHTML(){
+  if(!editDrawPhotos.length)return `<p class=mu style="margin:4px 0 0">その日の対戦表・ドロー・タイムテーブルを写真で添付できます（複数枚対応・文字が読める高精細圧縮）。</p>`;
+  return `<div class=dph-grid>${editDrawPhotos.map((src,i)=>{
+    const kb=Math.round(src.length*0.75/1024);
+    return `<div class=dph-item>
+      <img src="${src}" class=dph-thumb data-a=vimg data-src="${src}" data-cap="対戦表 ${i+1}枚目" alt="対戦表 ${i+1}">
+      <span class=mu>対戦表${i+1} (${kb}KB)</span>
+      <button type=button class="s xs" data-a=rmdph data-i=${i} style="margin:0">削除</button>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function tournamentExtraFields(){
+  if(tab!='tournaments')return '';
+  const estMin=trnSyncMin||(editMatches.length?editMatches.length*35:60);
+  const rule=getSet('matchPtsRule',15);
+  return `<div class=full style="border-top:1px solid var(--bd);padding-top:10px;margin-top:4px">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px">
+      <b>🏸 試合別記録（団体戦・同ラウンド複数出場対応）</b>
+      <div class=chips style="margin:0">
+        <button type=button class="s xs" data-a=ptsrule>点数候補：${rule}点制</button>
+        <button type=button class=xs data-a=addm>＋ 試合を追加</button>
+        <button type=button class="s xs" data-a=sumres>戦績を「最終結果」欄に反映</button>
+      </div>
+    </div>
+    <div id=matchArea>${renderMatchRowsHTML()}</div>
+    <div class=mrow style="margin-top:10px">
+      <label style="font-size:13px;color:var(--fg)"><b>📋 対戦表・ドロー写真（複数枚可）</b><input type=file id=drawPhf accept="image/*" multiple></label>
+      <div id=drawPhArea>${renderDrawPhotoPreviewHTML()}</div>
+    </div>
+    <div class=mrow style="margin-top:10px">
+      <label style="font-size:13px;color:var(--fg)"><input type=checkbox id=trnSyncChk ${trnSyncLoad?'checked':''}>保存時に「練習」記録（種別：大会）へ運動負荷(sRPE)を自動連携する</label>
+      <div class=g style="margin:6px 0 0">
+        <label>大会の合計運動時間 (分)<input type=number id=trnSyncMin min=10 max=600 step=5 value="${esc(estMin)}"></label>
+        <label>大会の運動強度 (RPE 1-10)<select id=trnSyncRpe>${[6,7,8,9,10].map(n=>`<option value=${n}${n==trnSyncRpe?' selected':''}>${n}${n==8?' 試合標準':n==10?' 全力消耗':''}</option>`).join('')}</select></label>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderMatchLinesHTML(ms){
+  if(!ms.length)return '';
+  const rCounts={},rSeen={};
+  ms.forEach(m=>{if(m.round)rCounts[m.round]=(rCounts[m.round]||0)+1});
+  return `<div class=mtbl>${ms.map(m=>{
+    let roundLabel=m.round||'試合';
+    if(m.round&&rCounts[m.round]>1){
+      rSeen[m.round]=(rSeen[m.round]||0)+1;
+      if(!m.slot)roundLabel=`${m.round} #${rSeen[m.round]}`;
+    }
+    return `<div class=mline>
+      <span class="badge ${m.wl=='勝'?'win':m.wl=='敗'?'loss':''}" style="margin-left:0">${esc(m.wl||'-')}</span>
+      <b>${esc(roundLabel)}</b>
+      ${m.slot?`<span class=badge style="margin-left:0">${esc(m.slot)}</span>`:''}
+      ${m.score?`<span>${esc(m.score)}</span>`:''}
+      ${m.pts?`<span class=mu>（${esc(m.pts)}）</span>`:''}
+      ${m.opp?`<span>vs ${esc(m.opp)}</span>`:''}
+      ${m.note?`<span class=mu>— ${esc(m.note)}</span>`:''}
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function renderDrawPhotosStrip(r){
+  const phs=Array.isArray(r.drawPhotos)?r.drawPhotos:[];
+  if(!phs.length)return '';
+  return `<div class=dph-grid>${phs.map((src,i)=>`<div class=dph-item>
+    <img src="${src}" class=dph-thumb data-a=vimg data-tid="${esc(r.id)}" data-di=${i} alt="対戦表 ${i+1}">
+    <span class=mu>対戦表 ${i+1}</span>
+  </div>`).join('')}</div>`;
+}
+
+function renderTopTournamentSpotlight(){
+  if((tab!='training'&&tab!='tournaments')||!selD||hideSpotlight)return '';
+  const trns=rows.tournaments.filter(r=>r.date==selD);
+  if(!trns.length)return '';
+  return `<div id=trnSpotlight class="card spot">
+    <div class=spot-head>
+      <b style="font-size:16px">🏆 ${esc(selD)} の大会詳細</b>
+      <div>
+        <button type=button class="s xs" data-a=tocal>📅 カレンダーへ</button>
+        <button type=button class="s xs" data-a=hidespot>× 閉じる</button>
+      </div>
+    </div>
+    ${trns.map(r=>{
+      const linked=rows.training.find(t=>t.id=='trn_'+r.id);
+      const ms=Array.isArray(r.matches)?r.matches.filter(m=>m.round||m.opp||m.score||m.slot):[];
+      const recSum=summarizeMatchesText(ms);
+      return `<div class=it style="margin-bottom:8px;background:var(--bg)">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px">
+          <div>
+            <b style="font-size:16px">${esc(r.name||'（大会名未入力）')}</b>
+            ${r.event?`<span class=badge>${esc(r.event)}</span>`:''}
+            ${r.imp?`<span class=badge>重要度:${esc(r.imp)}</span>`:''}
+            ${recSum?`<span class="badge ok">${esc(recSum)}</span>`:''}
+          </div>
+          ${linked?`<span class="badge ok">負荷連携済(${Math.round((linked.min||0)*(linked.rpe||0))}AU)</span>`:`<button type=button class="s xs" data-a=synctrn data-id="${esc(r.id)}">練習負荷へ連携</button>`}
+        </div>
+        <div class=kpis style="margin-top:6px">
+          <div class=kpi><span class=mu>最終結果</span><b>${esc(r.result||recSum||'未入力')}</b></div>
+          <div class=kpi><span class=mu>開催場所</span><b>${esc(r.place||'-')}</b></div>
+          <div class=kpi><span class=mu>大会目標</span><b>${esc(r.goal||'-')}</b></div>
+        </div>
+        ${renderDrawPhotosStrip(r)}
+        ${renderMatchLinesHTML(ms)}
+        ${!ms.length&&(r.opp||r.score)?`<p style="margin:6px 0">代表記録：${esc(r.score||'-')} ${r.opp?`vs ${esc(r.opp)}`:''}</p>`:''}
+        ${r.memo?`<p style="margin:6px 0;color:var(--fg)"><b>振り返り：</b>\n${esc(r.memo)}</p>`:''}
+        <div style="margin-top:6px">
+          <button type=button class=xs data-a=goedit data-t=tournaments data-id="${esc(r.id)}">この大会を編集</button>
+          <button type=button class="s xs" data-a=deltrn data-id="${esc(r.id)}">削除</button>
+        </div>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
+function tournamentStatsCard(){
+  if(tab!='tournaments')return '';
+  const t=today();
+  let pastCnt=0,planCnt=0,w=0,l=0,gw=0,gl=0,fw=0,fl=0;
+  rows.tournaments.forEach(r=>{
+    const hasM=Array.isArray(r.matches)&&r.matches.length>0;
+    if(r.date>t&&!hasM&&!r.score&&!r.result)planCnt++;
+    else pastCnt++;
+    if(hasM){
+      r.matches.forEach(m=>{
+        if(!m.round&&!m.opp&&!m.score)return;
+        if(m.wl=='勝')w++;else if(m.wl=='敗')l++;
+        const g=parseGameScore(m.score);
+        if(g){gw+=g[0];gl+=g[1];if(g[0]+g[1]>=3){if(g[0]>g[1])fw++;else fl++}}
+      });
+    }else if(r.score){
+      const wl=inferWL(r.score,'');
+      if(wl=='勝')w++;else if(wl=='敗')l++;
+      const g=parseGameScore(r.score);
+      if(g){gw+=g[0];gl+=g[1];if(g[0]+g[1]>=3){if(g[0]>g[1])fw++;else fl++}}
+    }
+  });
+  const totM=w+l,wr=totM?(w/totM*100).toFixed(1):null;
+  const totG=gw+gl,gr=totG?(gw/totG*100).toFixed(1):null;
+  const totF=fw+fl,fr=totF?Math.round(fw/totF*100):null;
+  return `<div class=card>
+    <h3>大会・通算マッチ戦績</h3>
+    <div class=kpis style="margin-top:4px">
+      <div class=kpi><span class=mu>通算勝敗（勝率）</span><b>${totM?`${w}勝 ${l}敗 (${wr}%)`:'記録なし'}</b></div>
+      <div class=kpi><span class=mu>取得ゲーム率</span><b>${totG?`${gw}-${gl} (${gr}%)`:'-'}</b></div>
+      <div class=kpi><span class=mu>ファイナル(2-1/1-2)</span><b>${totF?`${fw}勝 ${fl}敗 (${fr}%)`:'-'}</b></div>
+      <div class=kpi><span class=mu>大会数（出場/予定）</span><b>${pastCnt} / ${planCnt}件</b></div>
+    </div>
+  </div>`;
+}
+
+// 5. Hierarchical Goals & Automatic Rollup + Review Auto-Aggregation Template
+function isGoalDescendant(candId,targetId){
+  if(!candId||!targetId)return false;
+  if(candId==targetId)return true;
+  const seen=new Set();let cur=rows.goals.find(g=>g.id==candId);
+  while(cur&&cur.parentId&&!seen.has(cur.id)){
+    if(cur.parentId==targetId)return true;
+    seen.add(cur.id);
+    cur=rows.goals.find(g=>g.id==cur.parentId);
+  }
+  return false;
+}
+
+function goalExtraFields(e){
+  if(tab!='goals')return '';
+  const curLv=e.level||'週間',curIdx=GOAL_LV.indexOf(curLv);
+  const cands=rows.goals.filter(g=>g.id!=e.id&&!isGoalDescendant(g.id,e.id)).sort((a,b)=>{
+    const ia=GOAL_LV.indexOf(a.level),ib=GOAL_LV.indexOf(b.level);
+    return ia-ib||(b.date||'').localeCompare(a.date||'');
+  });
+  const autoRoll=getSet('goalAutoRoll',true);
+  return `<label class=full>上位（親）目標への紐付け（年間 → 月間 → 週間 → 日別）
+    <select data-k=parentId>
+      <option value="">（親目標なし・最上位）</option>
+      ${cands.map(g=>{
+        const higher=curIdx>GOAL_LV.indexOf(g.level);
+        return `<option value="${esc(g.id)}"${g.id==e.parentId?' selected':''}>[${esc(g.level||'-')}] ${esc(g.title||'無題')}（${g.pct??0}%）${higher?' ★上位':''}</option>`;
+      }).join('')}
+    </select>
+  </label>
+  <label class=full style="font-size:13px;color:var(--fg)">
+    <input type=checkbox id=goalAutoRollChk ${autoRoll?'checked':''}>子目標の達成率を更新した際、親目標の達成率も子目標平均で自動連動する
+  </label>`;
+}
+
+async function rollupGoalAncestors(startParentId){
+  const seen=new Set();let pid=startParentId;
+  const now=Date.now();
+  while(pid&&!seen.has(pid)){
+    seen.add(pid);
+    const p=rows.goals.find(g=>g.id==pid);if(!p)break;
+    const ch=rows.goals.filter(g=>g.parentId==pid);
+    if(!ch.length)break;
+    const np=Math.round(avg(ch.map(c=>+(c.pct||0))));
+    p.pct=np;p.updatedAt=now;
+    await put('goals',p);
+    pid=p.parentId;
+  }
+}
+
+function renderGoalItemCard(r,depth=0){
+  const ch=rows.goals.filter(g=>g.parentId==r.id);
+  const chAvg=ch.length?Math.round(avg(ch.map(c=>+(c.pct||0)))):null;
+  const pGoal=r.parentId?rows.goals.find(g=>g.id==r.parentId):null;
+  const lvCol={'年間':'#e8b800','月間':'#0b9a82','週間':'#3b82f6','日別':'#889'}[r.level]||'#889';
+  return `<div class=it style="${depth?`border-left:3px solid ${lvCol}`:''}">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px">
+      <div>
+        <span class=badge style="margin-left:0;border-color:${lvCol};color:var(--fg);font-weight:600">${esc(r.level||'目標')}</span>
+        <b> ${esc(r.title||'（無題）')}</b>
+      </div>
+      <span class=mu>${esc(r.date)} ｜ <b>${r.pct??0}%</b></span>
+    </div>
+    ${pGoal&&!goalTreeMode?`<div class=mu style="margin-top:2px">↳ 親目標：[${esc(pGoal.level)}] ${esc(pGoal.title)}</div>`:''}
+    <div class=pbar><i style="width:${Math.max(0,Math.min(100,r.pct||0))}%"></i></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;margin-top:4px">
+      <div>
+        <button class="s xs" data-a=gpct data-id="${esc(r.id)}" data-d=-10>-10%</button>
+        <button class="s xs" data-a=gpct data-id="${esc(r.id)}" data-d=10>+10%</button>
+        <button class="xs" data-a=gpct data-id="${esc(r.id)}" data-set=100>100%達成</button>
+        ${chAvg!=null?`<span class=badge>子${ch.length}件平均: ${chAvg}%</span>${r.pct!=chAvg?`<button class="s xs" data-a=groll data-id="${esc(r.id)}">子平均を反映</button>`:''}`:''}
+      </div>
+      <div>
+        <button class="s xs" data-a=addsubg data-id="${esc(r.id)}">＋子目標</button>
+        <button class="s xs" data-a=edit data-id="${esc(r.id)}">編集</button>
+        <button class="s xs" data-a=del data-id="${esc(r.id)}">削除</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderGoalTreeList(list){
+  if(!goalTreeMode||qFilter.trim())return list.slice(0,showLim).map(r=>renderGoalItemCard(r,0)).join('');
+  const idSet=new Set(list.map(g=>g.id));
+  const sortG=arr=>[...arr].sort((a,b)=>GOAL_LV.indexOf(a.level)-GOAL_LV.indexOf(b.level)||(b.date||'').localeCompare(a.date||''));
+  const roots=sortG(list.filter(g=>!g.parentId||!idSet.has(g.parentId)));
+  const visited=new Set();
+  const walk=(g,depth)=>{
+    if(visited.has(g.id))return '';
+    visited.add(g.id);
+    const kids=sortG(list.filter(c=>c.parentId==g.id&&!visited.has(c.id)));
+    return renderGoalItemCard(g,depth)+(kids.length?`<div class=gtree>${kids.map(k=>walk(k,depth+1)).join('')}</div>`:'');
+  };
+  let out=roots.map(r=>walk(r,0)).join('');
+  list.forEach(g=>{if(!visited.has(g.id))out+=walk(g,0)});
+  return out||'<p class=mu>目標がまだ登録されていません</p>';
+}
+
+function reviewExtraBar(){
+  if(tab!='reviews')return '';
+  return `<div class="full mrow" style="margin-top:0">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px">
+      <div>
+        <b style="font-size:13px">📊 期間データの自動集計テンプレート</b>
+        <div class=mu>選択中の「日付」と「種類（週次/月次/大会後/年間）」から練習負荷・体調・栄養・戦績を自動集計して挿入します。</div>
+      </div>
+      <button type=button class=xs data-a=revtpl>集計データを挿入</button>
+    </div>
+  </div>`;
+}
+
+function buildReviewTemplate(refD,kind){
+  let from=refD,to=refD,trnTarget=null;
+  if(kind=='週次'){from=shiftD(refD,-6);to=refD}
+  else if(kind=='月次'){
+    const[y,m]=refD.split('-').map(Number);
+    from=`${y}-${p2(m)}-01`;
+    const last=fmt(new Date(y,m,0));
+    to=refD<last?refD:last;
+  }else if(kind=='年間'){
+    const y=refD.slice(0,4);
+    from=`${y}-01-01`;to=refD<`${y}-12-31`?refD:`${y}-12-31`;
+  }else if(kind=='大会後'){
+    trnTarget=rows.tournaments.filter(r=>r.date<=refD).sort((a,b)=>b.date.localeCompare(a.date))[0]||rows.tournaments[0]||null;
+    to=trnTarget?trnTarget.date:refD;
+    from=shiftD(to,-6);
+  }
+  const inR=r=>r.date&&r.date>=from&&r.date<=to;
+  const trs=rows.training.filter(r=>inR(r)&&r.stat!='予定'&&r.stat!='中止'&&r.kind!='休養日');
+  const ds=rows.daily.filter(inR);
+  const ns=rows.nutrition.filter(inR);
+  const ss=rows.supplements.filter(inR);
+  const ts=rows.tournaments.filter(inR);
+
+  const totMin=trs.reduce((s,r)=>s+(+r.min||0),0);
+  const totLoad=Math.round(trs.reduce((s,r)=>s+(+r.min||0)*(+r.rpe||0),0));
+  const fAvg=(arr,k,u='')=>{const v=arr.map(r=>r[k]).filter(x=>x!=null).map(Number);return v.length?avg(v).toFixed(1)+u:'-'};
+  const thCounts={};trs.forEach(r=>{if(r.theme)thCounts[r.theme]=(thCounts[r.theme]||0)+1});
+  const topThemes=Object.entries(thCounts).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,c])=>`${k}(${c})`).join('、')||'記録なし';
+
+  const nDays=new Set(ns.map(r=>r.date)).size;
+  const avgKcal=nDays?Math.round(ns.reduce((s,r)=>s+(+r.kcal||0),0)/nDays):null;
+  const avgP=nDays?(ns.reduce((s,r)=>s+(+r.p||0),0)/nDays).toFixed(1):null;
+  const avgW=nDays?Math.round(ns.reduce((s,r)=>s+(+r.water||0),0)/nDays):null;
+  const suppRate=ss.length?Math.round(ss.filter(r=>r.taken=='した').length/ss.length*100)+'%':'-';
+  const ws=workloadStats(to);
+
+  const lines=[
+    `【${kind}振り返り集計】期間：${from} 〜 ${to}`,
+    `・練習実績：${trs.length}回（計 ${totMin}分 ／ 総負荷 ${totLoad} AU ／ 平均RPE ${fAvg(trs,'rpe')} ／ ACWR ${ws.acwr??'-'}）`,
+    `・重点テーマ：${topThemes}`,
+    `・パフォーマンス：後半 ${fAvg(trs,'late')} ／ 集中 ${fAvg(trs,'focus')} ／ フットワーク ${fAvg(trs,'foot')} ／ 満足度 ${fAvg(trs,'sat')}`,
+    `・体調・睡眠（${ds.length}日）：睡眠 ${fAvg(ds,'sleepH','h')} ／ 疲労 ${fAvg(ds,'fatigue')} ／ 筋肉痛 ${fAvg(ds,'sore')} ／ 心拍 ${fAvg(ds,'rhr','bpm')} ／ 体重 ${fAvg(ds,'wt','kg')}`,
+    `・栄養・サプリ：食事記録 ${nDays}日（日平均 ${avgKcal??'-'}kcal・P ${avgP??'-'}g・水分 ${avgW??'-'}ml）／ サプリ摂取率 ${suppRate}`
+  ];
+
+  const showTrns=trnTarget?[trnTarget,...ts.filter(x=>x.id!=trnTarget.id)]:ts;
+  if(showTrns.length){
+    lines.push('・大会結果：');
+    showTrns.forEach(t=>{
+      const ms=Array.isArray(t.matches)&&t.matches.length?t.matches.map(m=>`${m.round||'試合'}${m.slot?`[${m.slot}]`:''}:${m.wl}${m.score?`(${m.score}${m.pts?' '+m.pts:''})`:''}${m.opp?' vs '+m.opp:''}`).join(' / '):(t.score?`${t.score}${t.opp?' vs '+t.opp:''}`:'');
+      lines.push(`  [${t.date}] ${t.name||'大会'}：${t.result||summarizeMatchesText(t.matches)||'記録済'}${ms?' ｜ '+ms:''}`);
+    });
+  }
+  lines.push('','■ 良かった点（Keep）','・','','■ 課題・改善点（Problem）','・','','■ 次期のアクション（Try）','・');
+  return lines.join('\n');
+}
+
+async function handleInsertReviewTpl(){
+  const refD=$('[data-k=date]')?.value||today();
+  const kind=$('[data-k=kind]')?.value||'週次';
+  const tpl=buildReviewTemplate(refD,kind);
+  const ta=$('[data-k=memo]');if(!ta)return;
+  if(!ta.value.trim()){
+    ta.value=tpl;toast('期間集計テンプレートを挿入しました');return;
+  }
+  const choice=await choiceModal('内容欄にすでに入力があります。集計テンプレートをどのように反映しますか？',[
+    ['append','末尾に追記する','primary'],
+    ['replace','上書き置換する','s'],
+    ['cancel','キャンセル','s']
+  ]);
+  if(choice=='append'){ta.value=ta.value.trim()+'\n\n'+tpl;toast('末尾に集計データを追記しました')}
+  else if(choice=='replace'){ta.value=tpl;toast('集計テンプレートで置換しました')}
+}
+
+function choiceModal(msg,btns){
+  return new Promise(ok=>{
+    const w=document.createElement('div');w.className='modal-wrap';
+    w.innerHTML=`<div class="card modal-card" style="max-width:380px"><p style="white-space:pre-line;margin-top:0">${esc(msg)}</p><div>${btns.map(([v,l,cls])=>`<button type=button class="${cls=='primary'?'':cls}" data-ch="${v}">${esc(l)}</button>`).join('')}</div></div>`;
+    w.onclick=e=>{
+      if(e.target===w){w.remove();ok('cancel');return}
+      const b=e.target.closest('button[data-ch]');if(!b)return;
+      w.remove();ok(b.dataset.ch);
+    };
+    document.body.append(w);
+  });
+}
+
+// 6. Enhanced Presets (Training + Nutrition + Supplements, Edit & Reorder Modal)
+const hasPresets=()=>tab=='training'||tab=='nutrition'||tab=='supplements';
+const getPresets=(tb=tab)=>getSet('presets_'+tb,[]);
+
+function presetBar(){
+  if(!hasPresets())return '';
+  const ps=getPresets();
+  return `<div class=card>
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px">
+      <span class=mu>定番プリセット（名前タップでフォーム反映 ／「＋即記録」で即時保存）</span>
+      <div>
+        ${tab=='supplements'&&ps.length>1?`<button type=button class=xs data-a=qpreall>定番を一括記録</button>`:''}
+        <button type=button class="s xs" data-a=mpre>⚙ 編集・並替${ps.length?`(${ps.length})`:''}</button>
+      </div>
+    </div>`+
+    (ps.length?`<div class=chips>${ps.map(p=>`<span class=pbox><button type=button class="s xs" data-a=apre data-id="${esc(p.id)}">${esc(p.label)}</button><button type=button class=xs data-a=qpre data-id="${esc(p.id)}" title="選択中の日付で即登録">＋即記録</button></span>`).join('')}</div>`:`<p class=mu style="margin:4px 0 0">よく使う${LB[tab]}メニューを入力して「★ 定番登録」、または履歴の「★定番」から登録できます。</p>`)+
+  `</div>`;
+}
+
+function openPresetManagerModal(){
+  const tb=tab,schema=S[tb];if(!schema)return;
+  let ps=getPresets(tb).map(p=>({...p,fields:{...(p.fields||{})}}));
+  let editingIdx=null;
+  const w=document.createElement('div');w.className='modal-wrap';
+  const editableFields=schema.f.filter(([k])=>k!='date'&&!(tb=='nutrition'&&k=='time'));
+
+  const renderPM=()=>{
+    if(editingIdx!=null){
+      const item=ps[editingIdx]||{id:uid(),label:'',fields:{}};
+      w.innerHTML=`<div class="card modal-card">
+        <h3>定番プリセットの${editingIdx<ps.length?'編集':'新規作成'}（${LB[tb]}）</h3>
+        <label style="margin-bottom:8px">プリセット表示名<input id=pm_label value="${esc(item.label||'')}" placeholder="例：朝プロテイン / 自主練フットワーク45分"></label>
+        <div class=g>${editableFields.map(f=>`<label class="${f[2]=='ta'?'full':''}">${f[1]}${f[2]=='n'?`（${f[3]}〜${f[4]}）`:''}${inp(f,item.fields[f[0]])}</label>`).join('')}</div>
+        <button type=button data-pma=saveed>プリセットを保存</button>
+        <button type=button class=s data-pma=backed>一覧に戻る</button>
+      </div>`;
+      return;
+    }
+    w.innerHTML=`<div class="card modal-card">
+      <h3><span>定番プリセット管理（${LB[tb]}）</span><button type=button class=xs data-pma=new>＋ 新規作成</button></h3>
+      <div class=mu style="margin-bottom:8px">▲▼で表示順の並び替え、「編集」で登録内容の変更ができます。</div>
+      ${ps.length?ps.map((p,i)=>{
+        const desc=editableFields.filter(([k])=>p.fields[k]!=null&&p.fields[k]!=='').map(f=>`${f[1]}:${p.fields[f[0]]}`).slice(0,4).join(' / ');
+        return `<div class=it style="margin-bottom:6px;padding:8px 10px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+            <div style="min-width:0"><b>${esc(p.label)}</b><div class=mu style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(desc||'項目なし')}</div></div>
+            <div style="white-space:nowrap">
+              ${i>0?`<button type=button class="s xs" data-pma=up data-i=${i}>▲</button>`:''}
+              ${i<ps.length-1?`<button type=button class="s xs" data-pma=dn data-i=${i}>▼</button>`:''}
+              <button type=button class="s xs" data-pma=ed data-i=${i}>編集</button>
+              <button type=button class="s xs" data-pma=rm data-i=${i}>削除</button>
+            </div>
+          </div>
+        </div>`;
+      }).join(''):'<p class=mu>登録された定番プリセットはありません。</p>'}
+      <div style="margin-top:10px"><button type=button data-pma=close>閉じる</button></div>
+    </div>`;
+  };
+  renderPM();
+
+  w.addEventListener('click',async e=>{
+    if(e.target===w&&editingIdx==null){w.remove();draw();return}
+    const b=e.target.closest('button[data-pma]');if(!b)return;
+    const act=b.dataset.pma,i=+b.dataset.i;
+    if(act=='close'){w.remove();draw();return}
+    if(act=='new'){editingIdx=ps.length;renderPM();return}
+    if(act=='ed'){editingIdx=i;renderPM();return}
+    if(act=='backed'){editingIdx=null;renderPM();return}
+    if(act=='up'&&i>0){[ps[i-1],ps[i]]=[ps[i],ps[i-1]];await setSet('presets_'+tb,ps);renderPM();return}
+    if(act=='dn'&&i<ps.length-1){[ps[i+1],ps[i]]=[ps[i],ps[i+1]];await setSet('presets_'+tb,ps);renderPM();return}
+    if(act=='rm'){
+      if(!await dlg(`定番「${ps[i].label}」を削除しますか？`))return;
+      ps.splice(i,1);await setSet('presets_'+tb,ps);renderPM();return;
+    }
+    if(act=='saveed'){
+      const lbl=w.querySelector('#pm_label')?.value.trim();
+      if(!lbl)return toast('プリセット表示名を入力してください');
+      const flds={};
+      for(const[k,l,t,a,bMax]of editableFields){
+        const el=w.querySelector(`[data-k=${k}]`);
+        let v=el?el.value.trim():'';
+        if(v==='')continue;
+        if(t=='n'){
+          v=Number(v);
+          if(!isFinite(v)||v<a||v>bMax)return toast(`${l}は${a}〜${bMax}で入力してください`);
+        }
+        flds[k]=v;
+      }
+      if(!Object.keys(flds).length)return toast('少なくとも1つの項目を入力してください');
+      const obj={id:ps[editingIdx]?.id||uid(),label:lbl,fields:flds};
+      if(editingIdx<ps.length)ps[editingIdx]=obj;else ps.push(obj);
+      await setSet('presets_'+tb,ps);
+      editingIdx=null;toast('プリセットを保存しました');renderPM();
+    }
+  });
+  document.body.append(w);
+}
+
+function photoField(){
+  if(tab!='nutrition')return '';
+  const kb=editPhoto?Math.round(editPhoto.length*0.75/1024):0;
+  return `<div class=full><label>食事写真（自動で軽量圧縮して端末保存）<input type=file id=phf accept="image/*"></label>`+
+    (editPhoto?`<div class=ph-prev><img src="${editPhoto}" class=thumb data-a=vimg data-src="${editPhoto}"><span class=mu>圧縮済み（約${kb}KB）</span><button type=button class="s xs" data-a=rmph>写真を削除</button></div>`:'')+
+    `</div>`;
+}
+
+function minQuickField(f){
+  if(tab!='training'||f[0]!='min')return '';
+  return `<div class=chips style="margin:4px 0 0">${[60,90,120,150,180].map(m=>`<button type=button class="s xs" data-a=setmin data-n=${m}>${m}分</button>`).join('')}<span class=mu style="align-self:center">※開始・終了時刻からも自動計算</span></div>`;
+}
+
+const sum=(s,r)=>s.f.filter(([k])=>k!='date'&&r[k]!=null&&r[k]!=='').map(f=>`${f[1]}:${esc(r[f[0]])}`).join(' / ');
+
+function renderTournamentItem(r){
+  const s=S.tournaments;
+  const linked=rows.training.find(t=>t.id=='trn_'+r.id);
+  const ms=Array.isArray(r.matches)?r.matches.filter(m=>m.round||m.opp||m.score||m.slot):[];
+  const isSel=selD&&r.date==selD;
+  return `<div class=it style="${isSel?'border-left:4px solid #d33':''}">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px">
+      <div><b>${esc(r.date)} ${esc(r.name||'（大会名未入力）')}</b>${r.event?`<span class=badge>${esc(r.event)}</span>`:''}${r.imp?`<span class=badge>重要度:${esc(r.imp)}</span>`:''}${Array.isArray(r.drawPhotos)&&r.drawPhotos.length?`<span class=badge>📋対戦表${r.drawPhotos.length}枚</span>`:''}</div>
+      ${linked?`<span class="badge ok">練習負荷連携済(${Math.round((linked.min||0)*(linked.rpe||0))}AU)</span>`:`<button class="s xs" data-a=synctrn data-id="${esc(r.id)}">練習ログへ負荷連携</button>`}
+    </div>
+    ${renderDrawPhotosStrip(r)}
+    ${renderMatchLinesHTML(ms)}
+    <p>${sum(s,r)}</p>
+    <button class="s xs" data-a=edit data-id="${esc(r.id)}">編集</button>
+    <button class="s xs" data-a=del data-id="${esc(r.id)}">削除</button>
+  </div>`;
+}
+
+function renderListItems(){
+  const s=S[tab];if(!s)return '';
+  const q=qFilter.trim().toLowerCase();
+  let list=q?rows[tab].filter(r=>(r.date||'').includes(q)||s.f.some(([k])=>String(r[k]??'').toLowerCase().includes(q))||(Array.isArray(r.matches)&&r.matches.some(m=>`${m.round} ${m.slot||''} ${m.opp} ${m.note}`.toLowerCase().includes(q)))):rows[tab];
+  if(tab=='tournaments'&&selD&&!q){
+    const hit=list.filter(r=>r.date==selD),rest=list.filter(r=>r.date!=selD);
+    if(hit.length)list=[...hit,...rest];
+  }
+  if(tab=='goals')return renderGoalTreeList(list);
+  const shown=list.slice(0,showLim);
+  return shown.map(r=>{
+    if(tab=='tournaments')return renderTournamentItem(r);
+    const srpe=(tab=='training'&&r.min>0&&r.rpe>0&&r.stat!='予定'&&r.stat!='中止'&&r.kind!='休養日')?`<span class=badge>負荷 ${Math.round(r.min*r.rpe)} AU</span>`:'';
+    const inner=`<div style="flex:1;min-width:0"><b>${esc(r.date)}</b>${srpe}<p>${sum(s,r)}</p><button class="s xs" data-a=edit data-id="${esc(r.id)}">編集</button><button class="s xs" data-a=del data-id="${esc(r.id)}">削除</button>${hasPresets()?`<button class="s xs" data-a=rpre data-id="${esc(r.id)}">★定番</button>`:''}</div>`;
+    return `<div class=it>${r.photo?`<div class=it-row><img class=thumb src="${r.photo}" data-a=vimg data-id="${esc(r.id)}" alt="食事写真">${inner}</div>`:inner}</div>`;
+  }).join('')+(list.length>showLim?`<button class=s data-a=more>もっと見る（残り${list.length-showLim}件）</button>`:(q&&!list.length?'<p class=mu>一致する記録がありません</p>':''));
+}
+
+function ptView(){
+  return `<h2><span>練習・大会</span><span class=mu style="font-weight:400">練習 ${rows.training.length}件 ／ 大会 ${rows.tournaments.length}件</span></h2>`+
+    renderTopTournamentSpotlight()+
+    `<div id=calWrap>${cal(false)}</div>`+
+    `<div class=pt-seg>
+      <button type=button class="${tab=='training'?'':'s'}" data-a=ptmode data-m=training>🏸 練習記録・一覧 (${rows.training.length})</button>
+      <button type=button class="${tab=='tournaments'?'':'s'}" data-a=ptmode data-m=tournaments>🏆 大会記録・一覧 (${rows.tournaments.length})</button>
+    </div>`+
+    crud(true);
+}
+
+function crud(hideHead=false){
+  const s=S[tab],e=edit||pre(s);
+  const canSubCal=tab=='daily'||tab=='nutrition'||tab=='supplements';
+  return (hideHead?'':`<h2>
+      <span>${LB[tab]} <span class=mu style="font-weight:400">${rows[tab].length}件</span></span>
+      <span>
+        ${canSubCal?`<button type=button class="s xs" data-a=togcal>📅 カレンダー${subCalOpen?'を閉じる':''}</button>`:''}
+        ${tab=='goals'?`<button type=button class="s xs" data-a=gtree>${goalTreeMode?'表示：階層ツリー':'表示：フラット一覧'}</button>`:''}
+      </span>
+    </h2>`)+
+    (canSubCal&&subCalOpen?cal(false):'')+
+    (tab=='nutrition'?`<div id=nutriSumArea>${nutriSummaryHTML(e.date)}</div>`:'')+
+    tournamentStatsCard()+
+    presetBar()+
+    `<div class=card><div class=g>${s.f.map(f=>`<label class="${f[2]=='ta'||(tab=='training'&&f[0]=='min')?'full':''}">${f[1]}${f[2]=='n'?`（${f[3]}〜${f[4]}）`:''}${inp(f,e[f[0]])}${minQuickField(f)}</label>`).join('')}${goalExtraFields(e)}${reviewExtraBar()}${tournamentExtraFields()}${photoField()}</div>`+
+    `<button data-a=save>${e.id?'更新':'登録'}</button>${e.id?'<button class=s data-a=cancel>取消</button>':''}`+
+    `${hasPresets()?'<button class=s data-a=spre>★ 定番登録</button>':''}</div>`+
+    (rows[tab].length>5?`<div class=flt><input id=qinp placeholder="日付やキーワードで絞り込み..." value="${esc(qFilter)}"><button class="s xs" data-a=clrq id=clrqBtn style="${qFilter?'':'display:none'}">クリア</button></div>`:'')+
+    `<div id=listArea>${renderListItems()}</div>`;
+}
+
+function readForm(strict=true){
+  if(tab=='tournaments')syncMatchesFromDOM();
+  const r={...(edit||{})};
+  for(const[k,l,t,a,b]of S[tab].f){
+    const el=$(`[data-k=${k}]`);
+    let v=el?el.value.trim():'';
+    if(!strict){
+      if(v==='')r[k]=null;
+      else if(t=='n'){const num=Number(v);r[k]=isFinite(num)?num:v}
+      else r[k]=v;
+      continue;
+    }
+    if(t=='n'){
+      if(v==='')v=null;
+      else{v=Number(v);if(!isFinite(v)||v<a||v>b){toast(`${l}は${a}〜${b}で入力してください`);return null}}
+    }else if(t=='d'&&!v){toast('日付を入力してください');return null}
+    else if(v==='')v=null;
+    r[k]=v;
+  }
+  if(tab=='nutrition')r.photo=editPhoto||null;
+  if(tab=='goals'){
+    const pid=$('[data-k=parentId]')?.value||null;
+    r.parentId=pid&&!isGoalDescendant(pid,r.id)?pid:null;
+  }
+  if(tab=='tournaments'){
+    const cleanM=editMatches.filter(m=>m.round||m.slot||m.opp||m.score||m.pts||m.note);
+    r.matches=cleanM;
+    r.drawPhotos=editDrawPhotos.slice();
+    if(cleanM.length&&!r.result)r.result=summarizeMatchesText(cleanM);
+  }
+  return r;
+}
+
+async function syncTournamentToTraining(r,minVal,rpeVal){
+  const ms=Array.isArray(r.matches)?r.matches.filter(m=>m.round||m.opp||m.score):[];
+  const mn=Math.min(600,Math.max(10,+minVal||(ms.length?ms.length*35:60)));
+  const rp=Math.min(10,Math.max(1,+rpeVal||(r.imp=='高'?9:8)));
+  const tid='trn_'+r.id,ex=rows.training.find(t=>t.id==tid),now=Date.now();
+  const sumTxt=r.result||summarizeMatchesText(ms)||'';
+  await put('training',{
+    ...(ex||{}),
+    id:tid,
+    date:r.date,
+    kind:'大会',
+    stat:'実施',
+    place:r.place||ex?.place||null,
+    min:mn,
+    rpe:rp,
+    memo:`大会連携: ${r.name||'大会'}${r.event?` (${r.event})`:''}${sumTxt?` ｜ ${sumTxt}`:''}`,
+    createdAt:ex?.createdAt||now,
+    updatedAt:now
+  });
+}
+
+async function save(){
+  const r=readForm(true);if(!r)return;
+  const sp=r.split,st=r.splitTo;delete r.split;delete r.splitTo;
+  const n=Date.now();r.id=r.id||uid();r.createdAt=r.createdAt||n;r.updatedAt=n;
+  await put(tab,r);
+  if(sp){const o=rows.circles.find(x=>x.id==sp);if(o)await put('circles',{...o,to:st,updatedAt:n})}
+  if(tab=='tournaments'&&trnSyncLoad){
+    await syncTournamentToTraining(r,trnSyncMin,trnSyncRpe);
+  }
+  if(tab=='goals'&&r.parentId&&getSet('goalAutoRoll',true)){
+    await load();
+    await rollupGoalAncestors(r.parentId);
+  }
+  selD=r.date||selD;
+  edit=null;editPhoto=null;editMatches=[];editDrawPhotos=[];trnSyncLoad=false;trnSyncMin='';hideSpotlight=false;
+  toast('保存しました');draw();
+}
+
+async function resizeImg(file,max=480,q=0.72){
+  return new Promise((ok,ng)=>{
+    const url=URL.createObjectURL(file),im=new Image();
+    im.onload=()=>{
+      URL.revokeObjectURL(url);
+      let w=im.width,h=im.height;
+      if(w>max||h>max){if(w>h){h=Math.round(h*max/w);w=max}else{w=Math.round(w*max/h);h=max}}
+      const c=document.createElement('canvas');c.width=w;c.height=h;
+      const g=c.getContext('2d');g.drawImage(im,0,0,w,h);
+      let d=c.toDataURL('image/webp',q);
+      if(!d.startsWith('data:image/webp'))d=c.toDataURL('image/jpeg',q);
+      ok(d);
+    };
+    im.onerror=()=>{URL.revokeObjectURL(url);ng()};
+    im.src=url;
+  });
+}
+
+// Analysis & Correlation Engine
+const inP=r=>{if(!r.date)return false;const d=diff(r.date,today());return d>=0&&d<per};
+
+const METRICS_X=[
+  ['daily:sleepH','睡眠時間 (h)'],
+  ['daily:sleepQ','睡眠満足度 (1-5)'],
+  ['daily:fatigue','疲労度 (1-5)'],
+  ['daily:sore','筋肉痛 (1-5)'],
+  ['daily:mot','モチベーション (1-5)'],
+  ['daily:light','身体の軽さ (1-5)'],
+  ['daily:rhr','安静時心拍 (bpm)'],
+  ['daily:wt','体重 (kg)'],
+  ['load:srpe','練習負荷 sRPE (AU)'],
+  ['training:min','練習時間 日合計 (分)'],
+  ['training:rpe','練習強度 日平均 (RPE)'],
+  ['nutrition:kcal','摂取カロリー 日合計 (kcal)'],
+  ['nutrition:p','タンパク質 日合計 (g)'],
+  ['nutrition:c','炭水化物 日合計 (g)'],
+  ['nutrition:water','水分 日合計 (ml)'],
+  ['supp:rate','サプリ摂取率 (%)']
+];
+const METRICS_Y=[
+  ['training:late','後半パフォーマンス (1-5)'],
+  ['training:focus','集中力 (1-5)'],
+  ['training:foot','フットワーク (1-5)'],
+  ['training:smash','スマッシュ (1-5)'],
+  ['training:recv','レシーブ (1-5)'],
+  ['training:sat','練習満足度 (1-5)'],
+  ['training:tfat','練習後の疲労度 (1-5)'],
+  ['daily:fatigue','体調・疲労度 (1-5)'],
+  ['daily:sore','体調・筋肉痛 (1-5)'],
+  ['daily:light','身体の軽さ (1-5)'],
+  ['daily:mot','モチベーション (1-5)'],
+  ['daily:rhr','安静時心拍 (bpm)'],
+  ['daily:sleepQ','睡眠満足度 (1-5)']
+];
+
+function agg(st,k,isSum){
+  const m={};
+  rows[st].filter(inP).forEach(r=>{
+    if(st=='training'&&(r.stat=='予定'||r.stat=='中止'))return;
+    if(r[k]!=null)(m[r.date]=m[r.date]||[]).push(+r[k]);
+  });
+  for(const d in m)m[d]=isSum?m[d].reduce((x,y)=>x+y,0):avg(m[d]);
+  return m;
+}
+
+function metricSeries(key){
+  const[st,k]=key.split(':');
+  if(st=='load'){
+    const{m}=trainLoadMap(),out={};
+    for(let i=0;i<per;i++){
+      const d=ago(i);
+      const hasLog=d in m||rows.daily.some(r=>r.date==d)||rows.training.some(r=>r.date==d&&r.stat!='予定'&&r.stat!='中止');
+      if(hasLog)out[d]=m[d]||0;
+    }
+    return out;
+  }
+  if(st=='supp'){
+    const m={};
+    rows.supplements.filter(inP).forEach(r=>{if(r.taken)(m[r.date]=m[r.date]||[]).push(r.taken=='した'?100:0)});
+    for(const d in m)m[d]=avg(m[d]);
+    return m;
+  }
+  const sumKeys=new Set(['kcal','p','fat','c','water','min']);
+  return agg(st,k,sumKeys.has(k));
+}
+
+function corr(A,B,lag=0){
+  const pts=[];
+  for(const d of Object.keys(A).sort()){
+    const td=lag?shiftD(d,lag):d;
+    if(td in B&&A[d]!=null&&B[td]!=null)pts.push({d,td,x:A[d],y:B[td]});
+  }
+  const n=pts.length;
+  if(n<7)return{n,pts};
+  const x=pts.map(p=>p.x),y=pts.map(p=>p.y),mx=avg(x),my=avg(y);
+  let a=0,b=0,c=0;
+  x.forEach((v,i)=>{a+=(v-mx)*(y[i]-my);b+=(v-mx)**2;c+=(y[i]-my)**2});
+  if(!b||!c)return{n,pts};
+  const r=a/Math.sqrt(b*c),slope=a/b,intercept=my-slope*mx;
+  return{n,r,slope,intercept,pts};
+}
+
+const rDesc=r=>{const a=Math.abs(r),dir=r>=0?'正':'負';return a>=0.7?`強い${dir}の相関`:a>=0.4?`中程度の${dir}の相関`:a>=0.2?`弱い${dir}の相関`:'ほぼ無相関'};
+
+function ana(){
+  const A=(st,k,u='')=>{
+    const a=rows[st].filter(r=>inP(r)&&(st!='training'||(r.stat!='予定'&&r.stat!='中止'))).map(r=>r[k]).filter(x=>x!=null);
+    return a.length?avg(a).toFixed(1)+u+` <span class=mu>(${a.length})</span>`:'<span class=mu>データ不足</span>';
+  };
+  const ws=workloadStats(today()),b=base();
+  const loadP=metricSeries('load:srpe');
+  const totLoad=Object.values(loadP).reduce((s,v)=>s+v,0);
+  const sessCnt=rows.training.filter(r=>inP(r)&&r.stat!='予定'&&r.stat!='中止'&&r.kind!='休養日').length;
+
+  const P=[
+    ['睡眠時間 × 後半パフォーマンス',agg('daily','sleepH'),agg('training','late'),0],
+    ['疲労感 × 集中力',agg('daily','fatigue'),agg('training','focus'),0],
+    ['水分（日合計ml） × 後半パフォーマンス',agg('nutrition','water',1),agg('training','late'),0],
+    ['前日の練習負荷(sRPE) → 翌日の疲労度',loadP,agg('daily','fatigue'),1]
+  ];
+
+  const cc=corr(metricSeries(cxKey),metricSeries(cyKey),cLag);
+  const xLabel=(METRICS_X.find(x=>x[0]==cxKey)||[])[1]||cxKey;
+  const yLabel=(METRICS_Y.find(x=>x[0]==cyKey)||[])[1]||cyKey;
+
+  return `<h2>分析</h2>
+  <div class=chips>${[7,30,90,180].map(n=>`<button class="${n==per?'':'s'}" data-a=per data-n=${n}>${n}日</button>`).join('')}</div>
+  <div class=card>
+    <div class=kpis style="margin-top:0">
+      <div class=kpi><span class=mu>平均睡眠時間</span><b>${A('daily','sleepH','h')}</b></div>
+      <div class=kpi><span class=mu>平均疲労度</span><b>${A('daily','fatigue')}</b></div>
+      <div class=kpi><span class=mu>安静時心拍（基準${b?Math.round(b):'-'}）</span><b>${A('daily','rhr','bpm')}</b></div>
+      <div class=kpi><span class=mu>平均体重</span><b>${A('daily','wt','kg')}</b></div>
+      <div class=kpi><span class=mu>期間総負荷 / 回数</span><b>${Math.round(totLoad)}AU <span class=mu>(${sessCnt}回)</span></b></div>
+      <div class=kpi><span class=mu>現在ACWR</span><b>${ws.acwr!=null?ws.acwr.toFixed(2):'-'} <span class=mu>${ws.acwrLabel}</span></b></div>
+      <div class=kpi><span class=mu>練習満足度</span><b>${A('training','sat')}</b></div>
+      <div class=kpi><span class=mu>後半パフォーマンス</span><b>${A('training','late')}</b></div>
+    </div>
+  </div>
+  <div class=card>
+    <div class=mu>練習負荷 sRPE（AU = 分×RPE）</div><canvas id=c_load></canvas>
+    <div class=mu>睡眠時間（h・欠損日は非連結）</div><canvas id=c1></canvas>
+    <div class=mu>疲労度（1〜5）</div><canvas id=c2></canvas>
+    <div class=mu>安静時心拍（bpm${b?`・点線は14日基準 ${Math.round(b)}bpm`:''}）</div><canvas id=c_rhr></canvas>
+    <div class=mu>体重（kg）</div><canvas id=c_wt></canvas>
+  </div>
+  <div class=card>
+    <h3>定番ペアの相関係数</h3>
+    <div class=mu>有効7組以上で表示（相関は因果関係を示すものではありません）</div>
+    ${P.map(([l,x,y,lg])=>{const c=corr(x,y,lg);return `<p style="margin:6px 0;font-size:14px">${esc(l)}：<b>${c.r==null?(c.n<7?`データ不足（${c.n}/7組）`:'計算不能（値に変化なし）'):`r=${c.r.toFixed(2)}（${rDesc(c.r)}・${c.n}組）`}</b></p>`}).join('')}
+    <hr class=sep>
+    <h3>自由ペア相関シミュレーター＆散布図</h3>
+    <div class=g>
+      <label>項目 X<select id=selX>${METRICS_X.map(([k,l])=>`<option value="${k}"${k==cxKey?' selected':''}>${esc(l)}</option>`).join('')}</select></label>
+      <label>項目 Y<select id=selY>${METRICS_Y.map(([k,l])=>`<option value="${k}"${k==cyKey?' selected':''}>${esc(l)}</option>`).join('')}</select></label>
+      <label class=full>比較タイミング<select id=selLag><option value=0${cLag==0?' selected':''}>同日（Xの日 ＝ Yの日）</option><option value=1${cLag==1?' selected':''}>翌日への影響（前日のX → 翌日のY）</option></select></label>
+    </div>
+    <div style="font-size:14px;margin-bottom:4px">${esc(xLabel)} ${cLag?'→ 翌日':'×'} ${esc(yLabel)}：<b>${cc.r==null?(cc.n<7?`データ蓄積中（${cc.n}/7組）`:'計算不能（値に変化なし）'):`r = ${cc.r.toFixed(2)}（${rDesc(cc.r)}・${cc.n}組）`}</b></div>
+    <canvas id=c_scat class=scat></canvas>
+  </div>`;
+}
+
+function chartCol(){
+  const dk=document.documentElement.dataset.theme=='dark'||(document.documentElement.dataset.theme!='light'&&matchMedia('(prefers-color-scheme:dark)').matches);
+  return{ac:dk?'#3cc4a3':'#0b9a82',hi:dk?'#f0c419':'#e8b800',mu:dk?'#8da39b':'#62766f',bd:dk?'#26362f':'#d6dfdb'};
+}
+
+function chart(id,m,lo,hi,opts={}){
+  const c=$('#'+id);if(!c)return;
+  const W=c.width=Math.max(c.clientWidth,280)*2,H=c.height=240,g=c.getContext('2d'),cl=chartCol();
+  const vals=[];
+  for(let i=0;i<per;i++){const v=m[ago(per-1-i)];if(v!=null&&isFinite(v))vals.push(v)}
+  if(lo==null||hi==null){
+    if(!vals.length){lo=0;hi=100}
+    else{
+      const mn=Math.min(...vals),mx=Math.max(...vals),pad=Math.max((mx-mn)*0.2,opts.bar?50:1);
+      lo=opts.bar?0:Math.floor((mn-pad)*10)/10;
+      hi=Math.ceil((mx+pad)*10)/10;
+      if(hi<=lo)hi=lo+1;
+    }
+  }
+  const L=68,R=16,T=16,B=34,pw=W-L-R,ph=H-T-B;
+  g.font='20px -apple-system,sans-serif';
+  g.strokeStyle=cl.bd;g.fillStyle=cl.mu;g.lineWidth=1;
+  [0,0.5,1].forEach(p=>{
+    const y=T+ph*(1-p),val=lo+(hi-lo)*p;
+    g.beginPath();g.moveTo(L,y);g.lineTo(W-R,y);g.stroke();
+    g.textAlign='right';g.fillText(Number.isInteger(val)||hi-lo>=20?Math.round(val):val.toFixed(1),L-8,y+7);
+  });
+  g.textAlign='left';g.fillText(ago(per-1).slice(5),L,H-8);
+  g.textAlign='right';g.fillText(today().slice(5),W-R,H-8);
+
+  if(opts.ref!=null&&opts.ref>=lo&&opts.ref<=hi){
+    const ry=T+ph*(1-(opts.ref-lo)/(hi-lo));
+    g.save();g.strokeStyle=cl.hi;g.lineWidth=2;g.setLineDash([8,6]);
+    g.beginPath();g.moveTo(L,ry);g.lineTo(W-R,ry);g.stroke();g.restore();
+  }
+  if(!vals.length){
+    g.fillStyle=cl.mu;g.textAlign='center';g.fillText('期間内の記録がありません',L+pw/2,T+ph/2+7);
+    return;
+  }
+  g.strokeStyle=g.fillStyle=cl.ac;g.lineWidth=3.5;
+  if(opts.bar){
+    const bw=Math.max(4,Math.min(26,pw/per*0.68));
+    for(let i=0;i<per;i++){
+      const v=m[ago(per-1-i)];if(v==null||v<=0)continue;
+      const X=L+i*pw/Math.max(per-1,1),bh=Math.max(3,Math.min(ph,(v-lo)/(hi-lo)*ph));
+      g.fillRect(X-bw/2,T+ph-bh,bw,bh);
+    }
+  }else{
+    let pen=false;g.beginPath();
+    for(let i=0;i<per;i++){
+      const v=m[ago(per-1-i)];if(v==null){pen=false;continue}
+      const X=L+i*pw/Math.max(per-1,1),Y=T+ph-(v-lo)/(hi-lo)*ph;
+      pen?g.lineTo(X,Y):g.moveTo(X,Y);pen=true;
+      g.fillRect(X-4.5,Y-4.5,9,9);
+    }
+    g.stroke();
+  }
+}
+
+function drawScatter(id,cc,xLab){
+  const c=$('#'+id);if(!c)return;
+  const W=c.width=Math.max(c.clientWidth,280)*2,H=c.height=400,g=c.getContext('2d'),cl=chartCol();
+  const L=74,R=22,T=20,B=46,pw=W-L-R,ph=H-T-B;
+  g.strokeStyle=cl.bd;g.lineWidth=1.5;g.strokeRect(L,T,pw,ph);
+  g.font='20px -apple-system,sans-serif';g.fillStyle=cl.mu;
+  if(!cc.pts.length){
+    g.textAlign='center';g.fillText('共通する記録日のデータがありません',L+pw/2,T+ph/2+7);
+    return;
+  }
+  const xs=cc.pts.map(p=>p.x),ys=cc.pts.map(p=>p.y);
+  let x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const xp=Math.max((x1-x0)*0.12,0.5),yp=Math.max((y1-y0)*0.12,0.5);
+  x0-=xp;x1+=xp;y0-=yp;y1+=yp;
+  const fN=v=>Math.abs(v)>=100?Math.round(v):+v.toFixed(1);
+  g.textAlign='right';g.fillText(fN(y1),L-8,T+16);g.fillText(fN(y0),L-8,T+ph);
+  g.textAlign='left';g.fillText(fN(x0),L,H-14);
+  g.textAlign='right';g.fillText(fN(x1),W-R,H-14);
+  g.textAlign='center';g.fillText(xLab,L+pw/2,H-14);
+
+  const toX=v=>L+(v-x0)/(x1-x0)*pw,toY=v=>T+ph-(v-y0)/(y1-y0)*ph;
+  if(cc.slope!=null){
+    g.save();g.beginPath();g.rect(L,T,pw,ph);g.clip();
+    g.strokeStyle=cl.hi;g.lineWidth=3;
+    g.beginPath();g.moveTo(toX(x0),toY(cc.slope*x0+cc.intercept));g.lineTo(toX(x1),toY(cc.slope*x1+cc.intercept));g.stroke();
+    g.restore();
+  }
+  g.fillStyle=cl.ac;
+  cc.pts.forEach(p=>{g.beginPath();g.arc(toX(p.x),toY(p.y),8,0,Math.PI*2);g.fill()});
+}
+
+// 7. Data Management (JSON Merge Restore, Replace Restore, Period Cleanup, Full Wipe)
+function canShareFile(){
+  try{return typeof navigator.canShare=='function'&&navigator.canShare({files:[new File(['{}'],'t.json',{type:'application/json'})]})}catch(e){return false}
+}
+
+function dataV(){
+  const total=Object.keys(S).reduce((s,k)=>s+(rows[k]?.length||0),0);
+  const last=getSet('lastBackup',null),bkDays=getSet('bkDays',7),uiTh=getSet('uiTheme','auto');
+  const sh=canShareFile();
+  return `<h2>データ管理</h2>
+  <div class=card>
+    <h3>バックアップと復元（差分マージ／完全上書き対応）</h3>
+    <div class=mu>最終バックアップ：${last?`${fmt(new Date(last))} ${p2(new Date(last).getHours())}:${p2(new Date(last).getMinutes())}`:'未実施'}（全 ${total} 件）</div>
+    <div style="margin-top:6px">
+      <button data-a=bk>JSONバックアップ保存</button>
+      ${sh?'<button class=s data-a=bksh>共有シートで保存（iOS/Drive等）</button>':''}
+    </div>
+    <label style="margin-top:10px">バックアップ通知間隔
+      <select id=bkSel>${[[7,'7日ごと（推奨）'],[14,'14日ごと'],[30,'30日ごと'],[0,'通知しない']].map(([v,l])=>`<option value=${v}${v==bkDays?' selected':''}>${l}</option>`).join('')}</select>
+    </label>
+    <hr class=sep>
+    <p class=mu style="margin:4px 0">JSONから復元（ファイル選択後に「差分マージ復元」または「完全上書き復元」を選べます）</p>
+    <input type=file id=rf accept=".json,application/json">
+  </div>
+  <div class=card>
+    <h3>Xiaomi（Mi Fitness）データ取り込み</h3>
+    <div class=mu>1. TCXファイル（開始時刻・所要時間に加え、記録があれば平均/最大心拍・消費kcal・推定RPEも抽出）</div>
+    <input type=file id=xf accept=".tcx,.xml,text/xml" multiple>
+    <div id=xp></div>
+    <hr class=sep>
+    <div class=mu>2. CSVファイル（Mi FitnessエクスポートCSV・睡眠/安静時心拍/体重/ワークアウトCSV対応）</div>
+    <input type=file id=cf accept=".csv,text/csv" multiple>
+    <div id=cp></div>
+  </div>
+  <div class=card>
+    <h3>カテゴリ別CSV出力</h3>
+    <div>${Object.keys(S).map(k=>`<button class="s xs" data-a=csv data-s=${k}>${LB[k]}(${rows[k]?.length||0})</button>`).join('')}</div>
+  </div>
+  <div class=card>
+    <h3>表示・端末ストレージ設定</h3>
+    <label>外観テーマ
+      <select id=thSel>${[['auto','自動（端末設定に合わせる）'],['light','ライト'],['dark','ダーク']].map(([v,l])=>`<option value=${v}${v==uiTh?' selected':''}>${l}</option>`).join('')}</select>
+    </label>
+    <div id=stInfo class=mu style="margin-top:8px">ストレージ状態を確認中...</div>
+    <div class=mu style="margin-top:6px">iPhone/Androidのブラウザメニューから「ホーム画面に追加」すると、フルスクリーンのアプリ（PWA）として利用でき、Safariの自動データ消去も起きにくくなります。</div>
+  </div>
+  <div class=card>
+    <h3>データ整理・初期化</h3>
+    <div class=mu style="margin-bottom:6px">期間やカテゴリを指定して古い記録を整理したり、全データを初期化できます（実行前にJSONバックアップを推奨します）。</div>
+    <div class=g>
+      <label class=full>削除対象カテゴリ
+        <select id=clnCat>
+          <option value=all_logs>全記録カテゴリ（定期予定・設定を除く）</option>
+          ${Object.keys(S).map(k=>`<option value=${k}>${LB[k]}（現在 ${rows[k]?.length||0}件）</option>`).join('')}
+        </select>
+      </label>
+      <label>開始日（空欄＝最初から）<input type=date id=clnFrom></label>
+      <label>終了日（この日以前）<input type=date id=clnTo></label>
+    </div>
+    <button class=s data-a=clnrange>期間指定で削除...</button>
+    <hr class=sep>
+    <button class="danger xs" data-a=wipeall>全データを初期化（完全消去）</button>
+  </div>`;
+}
+
+async function updateStorageInfo(){
+  const el=$('#stInfo');if(!el)return;
+  try{
+    const p=navigator.storage?.persisted?await navigator.storage.persisted():false;
+    const est=navigator.storage?.estimate?await navigator.storage.estimate():null;
+    const mb=est?.usage?(est.usage/1048576).toFixed(2)+' MB':'不明';
+    el.textContent=`使用容量：約 ${mb} ｜ 永続化保護：${p?'有効':'ブラウザ標準（定期JSONバックアップ推奨）'}`;
+  }catch(e){el.textContent='端末内IndexedDBに保存されています（定期JSONバックアップ推奨）'}
+}
+
+let DLC=null;(async()=>{try{DLC=await claude.use('downloads')}catch(e){}})();
+
+async function dl(txt,name,type){
+  const b=new Blob([txt],{type});
+  if(DLC){
+    try{await DLC.save({filename:name,data:b});return true}
+    catch(e){if(!e||e.code!='declined')toast('保存できませんでした');return false}
+  }
+  const url=URL.createObjectURL(b);
+  const a=document.createElement('a');
+  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
+  return true;
+}
+
+async function shareOut(txt,name,type){
+  try{
+    const f=new File([txt],name,{type});
+    await navigator.share({files:[f],title:name});
+    return true;
+  }catch(e){
+    if(e&&e.name=='AbortError')return false;
+    return await dl(txt,name,type);
+  }
+}
+
+async function doBackup(viaShare){
+  const prev=getSet('lastBackup',null),n=Date.now();
+  await setSet('lastBackup',n);
+  await load();
+  const data={};ST.forEach(k=>data[k]=rows[k]);
+  const txt=JSON.stringify({app:'RALLY',v:1,exported:new Date(n).toISOString(),data});
+  const fn=`rally-${today()}.json`;
+  const ok=viaShare?await shareOut(txt,fn,'application/json'):await dl(txt,fn,'application/json');
+  if(ok)toast('バックアップを出力しました');
+  else if(prev==null)await del('settings','lastBackup');
+  else await setSet('lastBackup',prev);
+  draw();
+}
+
+function toast(m){
+  const t=document.createElement('div');t.textContent=m;
+  t.style.cssText='position:fixed;left:12px;right:12px;top:calc(56px + env(safe-area-inset-top));max-width:636px;margin:auto;background:#12221d;color:#fff;border:1px solid #8da39b;padding:10px 12px;border-radius:8px;z-index:30;box-shadow:0 4px 14px #0004';
+  document.body.append(t);setTimeout(()=>t.remove(),3200);
+}
+
+function dlg(msg,val,opts){
+  return new Promise(ok=>{
+    const w=document.createElement('div'),x=val!==undefined;
+    w.className='modal-wrap';
+    w.innerHTML=`<div class="card modal-card" style="max-width:360px"><p style="white-space:pre-line;margin-top:0">${esc(msg)}</p>${x?(opts?`<select id=dv>${(opts.includes(val)?opts:[...opts,val]).map(o=>`<option${o==val?' selected':''}>${esc(o)}</option>`).join('')}</select>`:`<input id=dv value="${esc(val)}">`):''}<div style="margin-top:10px"><button data-o=1>OK</button><button class=s data-o=0>キャンセル</button></div></div>`;
+    w.onclick=e=>{const o=e.target.dataset.o;if(o==null)return;const v=x?w.querySelector('#dv').value:true;w.remove();ok(o=='1'?v:x?null:false)};
+    document.body.append(w);
+  });
+}
+
+function viewImgModal(src,caption){
+  if(!src)return;
+  const w=document.createElement('div');
+  w.style.cssText='position:fixed;inset:0;background:#000c;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:30;padding:16px';
+  w.innerHTML=`<img src="${src}" style="max-width:100%;max-height:78vh;border-radius:10px;object-fit:contain"><p style="color:#fff;font-size:13px;margin:10px 0">${esc(caption||'')}</p><button class=s>閉じる</button>`;
+  w.onclick=()=>w.remove();
+  document.body.append(w);
+}
+
+function csv(k){
+  const extra=k=='nutrition'?['hasPhoto']:k=='goals'?['parentId']:k=='tournaments'?['matchesCount','matchesDetail','drawPhotosCount']:[];
+  const h=['id',...S[k].f.map(x=>x[0]),...extra,'createdAt','updatedAt'],q=v=>v==null?'':`"${String(v).replace(/"/g,'""')}"`;
+  dl('\ufeff'+[h.join(','),...rows[k].map(r=>h.map(c=>{
+    if(c=='hasPhoto')return q(r.photo?'1':'');
+    if(c=='matchesCount')return q(Array.isArray(r.matches)?r.matches.length:0);
+    if(c=='drawPhotosCount')return q(Array.isArray(r.drawPhotos)?r.drawPhotos.length:0);
+    if(c=='matchesDetail')return q(Array.isArray(r.matches)?r.matches.map(m=>`${m.round||''}${m.slot?`[${m.slot}]`:''}:${m.wl||''}${m.score?`(${m.score}${m.pts?' '+m.pts:''})`:''}${m.opp?' vs '+m.opp:''}`).join(' | '):'');
+    return q(r[c]);
+  }).join(','))].join('\n'),`rally-${k}.csv`,'text/csv');
+}
+
+// Extended TCX Parser
+const hrToRpe=hr=>hr>=172?9:hr>=160?8:hr>=148?7:hr>=136?6:hr>=124?5:hr>=112?4:3;
+async function tcxFiles(fs){
+  XP=[];const bad=[];
+  for(const f of fs){
+    try{
+      const x=new DOMParser().parseFromString(await f.text(),'text/xml');
+      if(x.querySelector('parsererror'))throw 0;
+      const A=[...x.getElementsByTagName('Activity')];if(!A.length)throw 0;
+      for(const a of A){
+        const id=a.getElementsByTagName('Id')[0]?.textContent?.trim();
+        const sec=[...a.getElementsByTagName('TotalTimeSeconds')].reduce((n,e)=>n+(+e.textContent||0),0);
+        const calSum=Math.round([...a.getElementsByTagName('Calories')].reduce((n,e)=>n+(+e.textContent||0),0));
+        const t=new Date(id);if(!id||isNaN(t)||!(sec>0))throw 0;
+        const hrs=[];
+        [...a.getElementsByTagName('Trackpoint')].forEach(tp=>{
+          const hv=+tp.getElementsByTagName('HeartRateBpm')[0]?.getElementsByTagName('Value')[0]?.textContent;
+          if(hv>25&&hv<240)hrs.push(hv);
+        });
+        let avgHr=hrs.length?Math.round(avg(hrs)):null,maxHr=hrs.length?Math.max(...hrs):null;
+        if(!avgHr){
+          const lapAvg=[...a.getElementsByTagName('AverageHeartRateBpm')].map(e=>+e.getElementsByTagName('Value')[0]?.textContent).filter(v=>v>25&&v<240);
+          if(lapAvg.length)avgHr=Math.round(avg(lapAvg));
+        }
+        if(!maxHr){
+          const lapMx=[...a.getElementsByTagName('MaximumHeartRateBpm')].map(e=>+e.getElementsByTagName('Value')[0]?.textContent).filter(v=>v>25&&v<240);
+          if(lapMx.length)maxHr=Math.max(...lapMx);
+        }
+        const e=new Date(t.getTime()+sec*1e3),hm=d=>p2(d.getHours())+':'+p2(d.getMinutes());
+        XP.push({key:'tcx_'+id,date:fmt(t),start:hm(t),end:hm(e),min:Math.min(600,Math.max(1,Math.round(sec/60))),name:a.getAttribute('Sport')||'',avgHr,maxHr,kcal:calSum||null});
+      }
+    }catch(e){bad.push(f.name)}
+  }
+  renderTcxPreview(bad);
+}
+
+function renderTcxPreview(bad=[]){
+  const el=$('#xp');if(!el)return;
+  const ex=new Set(rows.training.map(r=>r.id));
+  el.innerHTML=(XP.length?`<div style="margin-top:8px"><label style="font-size:13px;color:var(--fg)"><input type=checkbox id=tcxRpeChk ${tcxAutoRpe?'checked':''}>平均心拍がある場合は練習強度(RPE)を自動推定する</label>`+
+    XP.map(r=>{
+      const n=rows.training.filter(q=>q.date==r.date).length;
+      const meta=[r.name,r.avgHr?`平均心拍${r.avgHr}bpm`:'',r.maxHr?`最大${r.maxHr}bpm`:'',r.kcal?`${r.kcal}kcal`:''].filter(Boolean).join(' / ');
+      return `<div class=it style="margin-top:6px"><b>${r.date}</b> ${r.start}〜${r.end}（${r.min}分）${esc(meta)}<br><span class=mu>${ex.has(r.key)?'取り込み済み（スキップ）':'新規'}${r.avgHr&&tcxAutoRpe?`・推定RPE ${hrToRpe(r.avgHr)}`:''}${n?`・同日の既存記録${n}件`:''}</span></div>`;
+    }).join('')+'<button data-a=xi>TCXを取り込む</button></div>':'')+(bad.length?`<p class=mu>読み込めないファイル：${esc(bad.join('、'))}</p>`:'');
+}
+
+async function tcxImport(){
+  const ex=new Set(rows.training.map(r=>r.id));let n=0;
+  for(const r of XP){
+    if(ex.has(r.key))continue;
+    const t=Date.now();
+    const parts=[`Xiaomi TCX: ${r.name||'Workout'}`,r.avgHr?`平均心拍${r.avgHr}bpm`:'',r.maxHr?`最大心拍${r.maxHr}bpm`:'',r.kcal?`${r.kcal}kcal`:''].filter(Boolean);
+    const rec={id:r.key,date:r.date,kind:'通常練習',stat:'実施',start:r.start,end:r.end,min:r.min,memo:parts.join(' / '),createdAt:t,updatedAt:t};
+    if(tcxAutoRpe&&r.avgHr)rec.rpe=hrToRpe(r.avgHr);
+    await put('training',rec);n++;
+  }
+  const k=XP.length-n;XP=[];await draw();
+  toast(`${n}件を取り込みました`+(k?`（${k}件は取り込み済み）`:''));
+}
+
+// RFC 4180 CSV Parser & Xiaomi CSV Importer
+function parseCSV(text){
+  const s=text.replace(/^\ufeff/,''),out=[];
+  let row=[],cur='',q=false;
+  for(let i=0;i<s.length;i++){
+    const c=s[i];
+    if(q){
+      if(c=='"'){if(s[i+1]=='"'){cur+='"';i++}else q=false}
+      else cur+=c;
+    }else{
+      if(c=='"')q=true;
+      else if(c==','){row.push(cur);cur=''}
+      else if(c=='\r'||c=='\n'){
+        if(c=='\r'&&s[i+1]=='\n')i++;
+        row.push(cur);if(row.some(x=>x.trim()!==''))out.push(row);
+        row=[];cur='';
+      }else cur+=c;
+    }
+  }
+  row.push(cur);if(row.some(x=>x.trim()!==''))out.push(row);
+  return out;
+}
+
+function parseFlexDate(v){
+  if(v==null)return null;
+  const s=String(v).trim();if(!s)return null;
+  if(/^\d{9,13}$/.test(s)){const n=+s,d=new Date(n<1e11?n*1000:n);return isNaN(d)?null:d}
+  const m=s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+  if(m){const d=new Date(+m[1],+m[2]-1,+m[3],+(m[4]||0),+(m[5]||0),+(m[6]||0));return isNaN(d)?null:d}
+  const d=new Date(s);return isNaN(d)?null:d;
+}
+
+async function csvImportFiles(fs){
+  const dailyMap={},seenSleepTs=new Set(),trainList=[],bad=[];
+  const addDaily=(dt,k,val,overwriteKey=false)=>{
+    if(val==null||!isFinite(val))return;
+    const d=dailyMap[dt]=dailyMap[dt]||{date:dt};
+    if(k=='sleepH'){
+      if(overwriteKey)d._repSleep=+Math.min(12,val).toFixed(1);
+      else d._segSleep=+Math.min(12,(d._segSleep||0)+val).toFixed(1);
+      d.sleepH=d._repSleep??d._segSleep;
+    }
+    else if(k=='rhr'&&val>=30&&val<=150)d.rhr=Math.round(val);
+    else if(k=='wt'&&val>=30&&val<=150)d.wt=+val.toFixed(1);
+  };
+  for(const f of fs){
+    try{
+      const grid=parseCSV(await f.text());
+      if(grid.length<2)throw 0;
+      const hdr=grid[0].map(h=>h.trim().toLowerCase());
+      const idx=names=>hdr.findIndex(h=>names.includes(h));
+      const iKey=idx(['key','tag']),iVal=idx(['value','data']),iTime=idx(['time','timestamp','start_time','date','日付','日時','開始時刻']),iCat=idx(['category','sport','type','kind','種類','種目']);
+
+      if(iVal>=0&&iTime>=0&&(iKey>=0||iCat>=0)){
+        for(let r=1;r<grid.length;r++){
+          const row=grid[r],dtObj=parseFlexDate(row[iTime]);if(!dtObj)continue;
+          const ds=fmt(dtObj),key=String(row[iKey>=0?iKey:iCat]||'').toLowerCase(),cat=iCat>=0?String(row[iCat]||'').toLowerCase():'';
+          let j=null;try{j=JSON.parse(row[iVal])}catch(e){}
+          if(!j||typeof j!='object')continue;
+          if(key.includes('sleep')){
+            const sig=`${row[iTime]}_${key}`;if(seenSleepTs.has(sig))continue;seenSleepTs.add(sig);
+            let dur=+(j.total_duration??j.duration??j.sleep_duration??0);
+            if(!dur&&j.wake_up_time>j.bedtime)dur=(j.wake_up_time-j.bedtime)/(j.wake_up_time>1e11?60000:60);
+            if(dur>0){const h=dur>1440?dur/3600:dur>24?dur/60:dur;if(h>=0.5&&h<=14)addDaily(ds,'sleepH',h,j.total_duration!=null||key.includes('report')||key.includes('stat'))}
+          }else if(key=='resting_heart_rate'||key=='min_heart_rate'||key=='daily_rhr'||(key.includes('heart')&&(j.rhr!=null||j.resting_hr!=null))){
+            const hr=+(j.rhr??j.resting_hr??j.bpm??j.heart_rate??j.min_hr??j.value);
+            addDaily(ds,'rhr',hr);
+          }else if(key.includes('weight')){
+            const w=+(j.weight??j.value);
+            addDaily(ds,'wt',w);
+          }else if(cat=='sport'||key=='sport'||(j.duration!=null&&(j.calories!=null||j.avg_hrm!=null||j.avg_hr!=null||cat))){
+            const rawD=+(j.duration??j.total_time??j.time??0);
+            if(rawD>0){
+              const sec=rawD>300?rawD:rawD*60,mn=Math.min(600,Math.max(1,Math.round(sec/60)));
+              const endD=new Date(dtObj.getTime()+sec*1000),hm=d=>p2(d.getHours())+':'+p2(d.getMinutes());
+              const ahr=+(j.avg_hrm??j.avg_hr??j.heart_rate??0)||null,mhr=+(j.max_hrm??j.max_hr??0)||null,kc=Math.round(+(j.calories??j.kcal??0))||null;
+              const spName=j.sport_name||key||cat||'Workout';
+              trainList.push({key:`xm_${Math.floor(dtObj.getTime()/1000)}_${spName}`,date:ds,start:hm(dtObj),end:hm(endD),min:mn,name:spName,avgHr:ahr,maxHr:mhr,kcal:kc});
+            }
+          }
+        }
+      }else if(iTime>=0){
+        const iSlp=idx(['sleep','sleeph','sleep_duration','total_sleep','睡眠','睡眠時間','睡眠時間h']);
+        const iRhr=idx(['rhr','resting_heart_rate','restinghr','min_hr','安静時心拍','安静時心拍bpm']);
+        const iWt=idx(['weight','wt','体重','体重kg']);
+        const iDur=idx(['duration','min','workout_duration','total_time','練習時間','練習時間分','運動時間']);
+        const iAhr=idx(['avg_hr','average_heart_rate','avghr','平均心拍']);
+        const iMhr=idx(['max_hr','maximum_heart_rate','maxhr','最大心拍']);
+        const iKc=idx(['calories','kcal','消費カロリー']);
+        const iSt=idx(['start','開始','開始時刻']);
+        const iEnd=idx(['end','end_time','終了','終了時刻']);
+        const iRpe=idx(['rpe','練習強度']);
+        if(iSlp<0&&iRhr<0&&iWt<0&&iDur<0)throw 0;
+        const durHdr=iDur>=0?hdr[iDur]:'';
+        for(let r=1;r<grid.length;r++){
+          const row=grid[r],dtObj=parseFlexDate(row[iTime]);if(!dtObj)continue;
+          const ds=fmt(dtObj);
+          if(iSlp>=0&&row[iSlp]!==''){let v=+row[iSlp];if(v>0){if(v>1440)v/=3600;else if(v>24)v/=60;if(v>=2&&v<=12)addDaily(ds,'sleepH',v,true)}}
+          if(iRhr>=0&&row[iRhr]!=='')addDaily(ds,'rhr',+row[iRhr]);
+          if(iWt>=0&&row[iWt]!=='')addDaily(ds,'wt',+row[iWt]);
+          if(iDur>=0&&row[iDur]!==''){
+            let dv=+row[iDur];
+            if(dv>0){
+              const mn=durHdr.includes('sec')||durHdr.includes('秒')||dv>600?Math.round(dv/60):Math.round(dv);
+              const hm=d=>p2(d.getHours())+':'+p2(d.getMinutes());
+              const explicitSt=iSt>=0&&/^\d{1,2}:\d{2}/.test(String(row[iSt]||''))?String(row[iSt]).slice(0,5):null;
+              const hasTime=/\d{1,2}:\d{2}/.test(String(row[iTime]));
+              const st=explicitSt||(hasTime?hm(dtObj):null);
+              const en=iEnd>=0&&/^\d{1,2}:\d{2}/.test(String(row[iEnd]||''))?String(row[iEnd]).slice(0,5):(hasTime?hm(new Date(dtObj.getTime()+mn*60000)):null);
+              const sp=iCat>=0?row[iCat]:'CSV';
+              trainList.push({key:`xmc_${ds}_${st||r}_${mn}`,date:ds,start:st,end:en,min:Math.min(600,Math.max(1,mn)),name:sp,avgHr:iAhr>=0?(+row[iAhr]||null):null,maxHr:iMhr>=0?(+row[iMhr]||null):null,kcal:iKc>=0?(Math.round(+row[iKc])||null):null,rpe:iRpe>=0?(+row[iRpe]||null):null});
+            }
+          }
+        }
+      }else throw 0;
+    }catch(e){bad.push(f.name)}
+  }
+  const dArr=Object.values(dailyMap).map(({_repSleep,_segSleep,...rest})=>rest).filter(d=>(d.sleepH==null||d.sleepH>=2)&&(d.sleepH!=null||d.rhr!=null||d.wt!=null)).sort((a,b)=>b.date.localeCompare(a.date));
+  CP=[...dArr.map(d=>({kind:'daily',...d})),...trainList.map(t=>({kind:'training',...t}))];
+  renderCsvPreview(bad);
+}
+
+function renderCsvPreview(bad=[]){
+  const el=$('#cp');if(!el)return;
+  const dItems=CP.filter(x=>x.kind=='daily'),tItems=CP.filter(x=>x.kind=='training');
+  const exT=new Set(rows.training.map(r=>r.id));
+  el.innerHTML=(CP.length?`<div style="margin-top:8px"><div class=mu>検出結果：体調 ${dItems.length}日分 ／ 練習 ${tItems.length}件</div>`+
+    (dItems.length?`<label style="font-size:13px;color:var(--fg);margin-top:4px"><input type=checkbox id=csvOwChk ${csvOverwrite?'checked':''}>同日の体調記録がある場合、既存項目もCSV値で上書きする（未チェック時は空欄のみ補完）</label>`:'')+
+    CP.slice(0,15).map(r=>{
+      if(r.kind=='daily'){
+        const ex=rows.daily.find(q=>q.date==r.date);
+        const pts=[r.sleepH!=null?`睡眠${r.sleepH}h`:'',r.rhr!=null?`心拍${r.rhr}bpm`:'',r.wt!=null?`体重${r.wt}kg`:''].filter(Boolean).join(' / ');
+        return `<div class=it style="margin-top:6px"><b>[体調] ${r.date}</b> ${esc(pts)} <span class=mu>（${ex?'既存記録にマージ':'新規'}）</span></div>`;
+      }
+      const pts=[r.start?`${r.start}〜${r.end||''}`:'',`${r.min}分`,r.name,r.avgHr?`平均心拍${r.avgHr}bpm`:'',r.kcal?`${r.kcal}kcal`:''].filter(Boolean).join(' / ');
+      return `<div class=it style="margin-top:6px"><b>[練習] ${r.date}</b> ${esc(pts)} <span class=mu>（${exT.has(r.key)?'取り込み済':'新規'}）</span></div>`;
+    }).join('')+(CP.length>15?`<p class=mu>他 ${CP.length-15} 件...</p>`:'')+`<button data-a=ci>CSVを取り込む</button></div>`:(bad.length?'':'<p class=mu>取り込めるデータが見つかりませんでした</p>'))+
+    (bad.length?`<p class=mu>未対応または読み込めないCSV：${esc(bad.join('、'))}</p>`:'');
+}
+
+async function execCsvImport(){
+  let nd=0,nt=0;const now=Date.now(),exT=new Set(rows.training.map(r=>r.id));
+  for(const r of CP){
+    if(r.kind=='daily'){
+      const ex=rows.daily.find(q=>q.date==r.date);
+      if(ex){
+        const u={...ex};let ch=false;
+        ['sleepH','rhr','wt'].forEach(k=>{if(r[k]!=null&&(csvOverwrite||u[k]==null)){u[k]=r[k];ch=true}});
+        if(ch){u.updatedAt=now;await put('daily',u);nd++}
+      }else{
+        const rec={id:uid(),date:r.date,createdAt:now,updatedAt:now};
+        ['sleepH','rhr','wt'].forEach(k=>{if(r[k]!=null)rec[k]=r[k]});
+        await put('daily',rec);nd++;
+      }
+    }else{
+      if(exT.has(r.key))continue;
+      const parts=[`Xiaomi CSV: ${r.name||'Workout'}`,r.avgHr?`平均心拍${r.avgHr}bpm`:'',r.maxHr?`最大心拍${r.maxHr}bpm`:'',r.kcal?`${r.kcal}kcal`:''].filter(Boolean);
+      const rec={id:r.key,date:r.date,kind:'通常練習',stat:'実施',start:r.start,end:r.end,min:r.min,rpe:r.rpe||(r.avgHr?hrToRpe(r.avgHr):null),memo:parts.join(' / '),createdAt:now,updatedAt:now};
+      await put('training',rec);exT.add(r.key);nt++;
+    }
+  }
+  CP=[];await draw();
+  toast(`体調 ${nd}件・練習 ${nt}件を取り込みました`);
+}
+
+// JSON Diff Merge & Replace Restore
+async function mergeRestore(j){
+  const d=await DB;
+  let addCnt=0,updCnt=0;
+  return new Promise((ok,ng)=>{
+    const t=d.transaction(ST,'readwrite');
+    for(const k of ST){
+      const curMap=new Map((rows[k]||[]).map(r=>[r.id,r]));
+      for(const inc of (j.data[k]||[])){
+        const cur=curMap.get(inc.id);
+        if(!cur){
+          t.objectStore(k).put(inc);
+          if(k!='settings')addCnt++;
+        }else if(k=='settings'&&inc.id.startsWith('presets_')&&Array.isArray(inc.v)&&Array.isArray(cur.v)){
+          const pMap=new Map(cur.v.map(p=>[p.id,p]));
+          inc.v.forEach(p=>{if(p&&p.id&&!pMap.has(p.id))pMap.set(p.id,p)});
+          t.objectStore(k).put({...cur,v:[...pMap.values()],updatedAt:Math.max(cur.updatedAt||0,inc.updatedAt||0)});
+        }else{
+          const incT=inc.updatedAt||inc.createdAt||0,curT=cur.updatedAt||cur.createdAt||0;
+          if(incT>curT){
+            t.objectStore(k).put(inc);
+            if(k!='settings')updCnt++;
+          }
+        }
+      }
+    }
+    t.oncomplete=()=>ok({addCnt,updCnt});
+    t.onabort=t.onerror=()=>ng(t.error);
+  });
+}
+
+async function restoreFile(f,inpEl){
+  try{
+    const j=JSON.parse(await f.text());
+    if(inpEl)inpEl.value='';
+    if(j.app!='RALLY'||(j.v!==1&&j.v!==2)||typeof j.data!='object')throw 0;
+    let fileTotal=0,addCnt=0,updCnt=0,keepCnt=0;
+    for(const k of ST){
+      const a=j.data[k]||[];
+      if(!Array.isArray(a)||a.some(r=>!r||typeof r.id!='string'||(r.date&&!/^\d{4}-\d{2}-\d{2}$/.test(r.date))))throw 0;
+      if(k=='settings')continue;
+      fileTotal+=a.length;
+      const curMap=new Map((rows[k]||[]).map(r=>[r.id,r]));
+      a.forEach(inc=>{
+        const cur=curMap.get(inc.id);
+        if(!cur)addCnt++;
+        else if((inc.updatedAt||inc.createdAt||0)>(cur.updatedAt||cur.createdAt||0))updCnt++;
+        else keepCnt++;
+      });
+    }
+    const expStr=j.exported?j.exported.slice(0,16).replace('T',' '):'不明';
+    const mode=await choiceModal(
+      `バックアップファイル（出力日時: ${expStr} ／ 記録数: ${fileTotal}件）を読み込みました。\n\n【差分マージの場合】\n・新規追加：${addCnt}件\n・更新（新しい日時）：${updCnt}件\n・既存維持：${keepCnt}件`,
+      [
+        ['merge','差分マージで取り込む（推奨）','primary'],
+        ['replace','完全上書きで復元（既存を置換）','s'],
+        ['cancel','キャンセル','s']
+      ]
+    );
+    if(mode=='merge'){
+      const res=await mergeRestore(j);
+      edit=null;editPhoto=null;editMatches=[];editDrawPhotos=[];
+      toast(`マージ完了：新規 ${res.addCnt}件・更新 ${res.updCnt}件`);
+      draw();
+    }else if(mode=='replace'){
+      if(!await dlg('現在のデータをすべて消去し、バックアップの内容に完全置換します。本当によろしいですか？'))return;
+      await restore(j);edit=null;editPhoto=null;editMatches=[];editDrawPhotos=[];
+      toast('完全上書きで復元しました');draw();
+    }
+  }catch(e){
+    if(inpEl)inpEl.value='';
+    toast('復元できません：ファイル形式が不正か、保存に失敗しました。既存データは変更していません。');
+  }
+}
+
+async function cleanDataRange(){
+  const cat=$('#clnCat')?.value||'all_logs';
+  const dFrom=$('#clnFrom')?.value||'',dTo=$('#clnTo')?.value||'';
+  if(!dFrom&&!dTo)return toast('誤消去防止のため、開始日または終了日を指定してください');
+  if(dFrom&&dTo&&dFrom>dTo)return toast('開始日は終了日以前を指定してください');
+  const stores=cat=='all_logs'?Object.keys(S).filter(k=>k!='circles'):[cat];
+  const targets=[];
+  stores.forEach(k=>{
+    (rows[k]||[]).forEach(r=>{
+      if(!r.date)return;
+      if((!dFrom||r.date>=dFrom)&&(!dTo||r.date<=dTo))targets.push([k,r.id]);
+    });
+  });
+  if(!targets.length)return toast('指定条件に一致する記録はありませんでした');
+  const label=cat=='all_logs'?'全記録カテゴリ':LB[cat];
+  if(!await dlg(`【対象：${label}】\n期間：${dFrom||'最初'} 〜 ${dTo||'最新'}\n該当件数：${targets.length} 件\n\n削除すると元に戻せません。削除しますか？`))return;
+  const d=await DB;
+  await new Promise((ok,ng)=>{
+    const t=d.transaction(stores,'readwrite');
+    targets.forEach(([k,id])=>t.objectStore(k).delete(id));
+    t.oncomplete=ok;t.onabort=t.onerror=()=>ng(t.error);
+  });
+  toast(`${targets.length}件の記録を削除しました`);
+  draw();
+}
+
+async function wipeAllData(){
+  if(!await dlg('すべての記録・定期予定・プリセット・設定を完全に消去して初期化します。よろしいですか？'))return;
+  if(!await dlg('【最終確認】JSONバックアップは保存済みですか？\nOKを押すとすべてのデータが消去されます。'))return;
+  const d=await DB;
+  await new Promise((ok,ng)=>{
+    const t=d.transaction(ST,'readwrite');
+    for(const k of ST)t.objectStore(k).clear();
+    t.oncomplete=ok;t.onabort=t.onerror=()=>ng(t.error);
+  });
+  edit=null;editPhoto=null;editMatches=[];editDrawPhotos=[];
+  toast('全データを初期化しました');
+  draw();
+}
+
+async function savePresetFromObj(obj,defaultName){
+  const fields={};
+  S[tab].f.forEach(([k])=>{if(k!='date'&&!(tab=='nutrition'&&k=='time')&&obj[k]!=null&&obj[k]!=='')fields[k]=obj[k]});
+  if(!Object.keys(fields).length)return toast('登録する項目を入力してください');
+  const def=defaultName||fields.name||fields.title||fields.theme||fields.kind||'定番セット';
+  const label=await dlg('定番プリセット名を入力してください',def);
+  if(!label||!label.trim())return;
+  const ps=getPresets().slice();
+  ps.push({id:uid(),label:label.trim(),fields});
+  await setSet('presets_'+tab,ps);
+  toast(`「${label.trim()}」を定番登録しました`);
+  draw();
+}
+
+async function quickLogAllSupplements(targetDate){
+  const ps=getPresets('supplements');
+  if(!ps.length)return toast('サプリの定番プリセットが未登録です');
+  const ds=targetDate||$('[data-k=date]')?.value||selD||today();
+  const existing=rows.supplements.filter(r=>r.date==ds);
+  const now=Date.now();let cnt=0;
+  for(const p of ps){
+    if(p.fields?.name&&existing.some(r=>r.name==p.fields.name))continue;
+    await put('supplements',{id:uid(),date:ds,taken:'した',...p.fields,createdAt:now+cnt,updatedAt:now+cnt});
+    cnt++;
+  }
+  if(!cnt)return toast(`${ds} はすべての定番サプリが記録済みです`);
+  toast(`定番サプリ ${cnt}件を一括記録しました`);
+  await draw();
+}
+
+async function render(){
+  await load();
+  $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab||(b.dataset.t=='training'&&tab=='tournaments')));
+  const onB=$('nav .on'),nv=$('nav');
+  if(onB&&nv){const nl=onB.offsetLeft,nr=nl+onB.offsetWidth;if(nl<nv.scrollLeft)nv.scrollLeft=Math.max(0,nl-16);else if(nr>nv.scrollLeft+nv.clientWidth)nv.scrollLeft=nr-nv.clientWidth+16}
+  $('main').innerHTML=tab=='home'?home():tab=='analysis'?ana():tab=='data'?dataV():(tab=='training'||tab=='tournaments')?ptView():crud();
+  if(tab=='analysis'){
+    const b=base();
+    chart('c_load',metricSeries('load:srpe'),null,null,{bar:true});
+    chart('c1',agg('daily','sleepH'),0,12);
+    chart('c2',agg('daily','fatigue'),1,5);
+    chart('c_rhr',agg('daily','rhr'),null,null,{ref:b});
+    chart('c_wt',agg('daily','wt'),null,null);
+    const cc=corr(metricSeries(cxKey),metricSeries(cyKey),cLag);
+    drawScatter('c_scat',cc,(METRICS_X.find(x=>x[0]==cxKey)||[])[1]||cxKey);
+  }
+  if(tab=='data')updateStorageInfo();
+}
+
+const draw=()=>render().catch(e=>$('main').textContent='保存領域を開けません: '+e);
+
+document.addEventListener('click',async e=>{
+  const imgEl=e.target.closest('[data-a=vimg]');
+  if(imgEl){
+    if(imgEl.dataset.tid){
+      const tr=rows.tournaments.find(x=>x.id==imgEl.dataset.tid);
+      const di=+(imgEl.dataset.di||0);
+      const ph=tr?.drawPhotos?.[di];
+      viewImgModal(ph,`${tr?.date||''} ${tr?.name||'大会'} — 対戦表 ${di+1}枚目`);
+      return;
+    }
+    const r=imgEl.dataset.id?rows.nutrition.find(x=>x.id==imgEl.dataset.id):null;
+    viewImgModal(r?r.photo:imgEl.dataset.src,r?`${r.date} ${r.time||''} ${r.name||''}`:(imgEl.dataset.cap||'プレビュー'));
+    return;
+  }
+  const b=e.target.closest('button');if(!b)return;
+  const d=b.dataset,a=d.a;
+  const resetEd=()=>{edit=null;editPhoto=null;editMatches=[];editDrawPhotos=[];trnSyncLoad=false;trnSyncMin='';trnSyncRpe=8};
+  const keepEd=()=>{if(S[tab]){const cur=readForm(false);if(cur)edit=cur}};
+  if(d.t&&!a){tab=d.t;resetEd();qFilter='';showLim=50;hideSpotlight=false}
+  else if(a=='ptmode'){tab=d.m;resetEd();qFilter='';showLim=50}
+  else if(a=='gotrn'){
+    if(d.d){selD=d.d;mo=d.d.slice(0,7)}
+    tab='tournaments';resetEd();qFilter='';showLim=50;hideSpotlight=false;
+  }
+  else if(a=='hidespot'){hideSpotlight=true}
+  else if(a=='tocal'){const cw=$('#calWrap');if(cw)cw.scrollIntoView({behavior:'smooth'});return}
+  else if(a=='deltrn'){
+    if(!await dlg('この大会を削除しますか？'))return;
+    await del('tournaments',d.id);
+    if(rows.training.some(t=>t.id=='trn_'+d.id)){
+      if(await dlg('連携済みの練習負荷ログ（大会）もあわせて削除しますか？'))await del('training','trn_'+d.id);
+    }
+    if(edit?.id==d.id)resetEd();
+  }
+  else if(a=='go'){
+    if(d.d){selD=d.d;mo=d.d.slice(0,7)}
+    tab=d.t;resetEd();qFilter='';showLim=50;hideSpotlight=false;
+  }
+  else if(a=='goedit'){
+    tab=d.t;qFilter='';showLim=50;
+    edit=rows[tab].find(r=>r.id==d.id)||null;
+    editPhoto=edit?.photo||null;
+    if(tab=='tournaments')initTournamentFormState(edit);
+  }
+  else if(a=='save'){await save();return}
+  else if(a=='edit'){
+    edit=rows[tab].find(r=>r.id==d.id);
+    editPhoto=edit?.photo||null;
+    if(tab=='tournaments')initTournamentFormState(edit);
+  }
+  else if(a=='cancel'){resetEd()}
+  else if(a=='del'){
+    if(!await dlg('削除しますか？'))return;
+    await del(tab,d.id);
+    if(tab=='tournaments'&&rows.training.some(t=>t.id=='trn_'+d.id)){
+      if(await dlg('連携済みの練習負荷ログ（大会）もあわせて削除しますか？'))await del('training','trn_'+d.id);
+    }
+  }
+  else if(a=='per')per=+d.n;
+  else if(a=='adopt'){tab='training';edit=JSON.parse(d.v);editPhoto=null}
+  else if(a=='theme'){const th=themes().slice(),i=new Date().getDay(),v=await dlg('今日のテーマ',th[i],allThemeOptions());if(!v)return;th[i]=v;await setSet('theme',th)}
+  else if(a=='wtheme'){openWeeklyThemesModal();return}
+  else if(a=='toghcal'){homeCalOpen=!homeCalOpen}
+  else if(a=='togcal'){keepEd();subCalOpen=!subCalOpen}
+  else if(a=='calmode'){keepEd();await setSet('calAllCats',!getSet('calAllCats',true))}
+  else if(a=='bk'){await doBackup(false);return}
+  else if(a=='bksh'){await doBackup(true);return}
+  else if(a=='csv'){csv(d.s);return}
+  else if(a=='xi'){await tcxImport();return}
+  else if(a=='ci'){await execCsvImport();return}
+  else if(a=='clnrange'){await cleanDataRange();return}
+  else if(a=='wipeall'){await wipeAllData();return}
+  else if(a=='mv'){keepEd();const[y,m]=mo.split('-').map(Number);mo=fmt(new Date(y,m-1+(+d.n),1)).slice(0,7)}
+  else if(a=='td'){keepEd();mo=today().slice(0,7);selD=today();if(edit&&!edit.id)edit.date=today()}
+  else if(a=='day'){
+    selD=d.d;hideSpotlight=false;
+    if(S[tab]&&!edit?.id){const cur=readForm(false)||{};cur.date=selD;edit=cur}
+  }
+  else if(a=='ndmv'||a=='ndtd'){
+    const nd=a=='ndtd'?today():shiftD(activeNutriDate(),+d.n);
+    selD=nd;mo=nd.slice(0,7);
+    const di=$('[data-k=date]');if(di&&!edit?.id)di.value=nd;
+    const na=$('#nutriSumArea');if(na)na.innerHTML=nutriSummaryHTML(nd);
+    if(subCalOpen)await draw();
+    return;
+  }
+  else if(a=='ntarget'){openNutriTargetModal();return}
+  else if(a=='ptsrule'){
+    syncMatchesFromDOM();
+    const cur=getSet('matchPtsRule',15),nxt=cur==15?21:15;
+    await setSet('matchPtsRule',nxt);
+    await load();
+    b.textContent=`点数候補：${nxt}点制`;
+    const ma=$('#matchArea');if(ma)ma.innerHTML=renderMatchRowsHTML();
+    toast(`試合ポイント候補を${nxt}点制に切り替えました`);
+    return;
+  }
+  else if(a=='addm'){
+    syncMatchesFromDOM();
+    const uniqRounds=new Set(editMatches.map(m=>m.round).filter(Boolean)).size;
+    const nextR=NEXT_ROUNDS[Math.min(uniqRounds,NEXT_ROUNDS.length-1)]||`第${editMatches.length+1}試合`;
+    editMatches.push({id:uid(),round:nextR,slot:'',wl:'勝',score:'2-0',opp:'',pts:'',note:''});
+    if(editMatches.length==1&&!$('#trnSyncChk')?.checked){trnSyncLoad=true;if($('#trnSyncChk'))$('#trnSyncChk').checked=true}
+    const ma=$('#matchArea');if(ma)ma.innerHTML=renderMatchRowsHTML();
+    const sm=$('#trnSyncMin');if(sm&&(!trnSyncMin||trnSyncMin==(editMatches.length-1)*35)){trnSyncMin=editMatches.length*35;sm.value=trnSyncMin}
+    return;
+  }
+  else if(a=='dupm'){
+    syncMatchesFromDOM();
+    const i=+d.i,srcM=editMatches[i];if(!srcM)return;
+    if(!srcM.slot)srcM.slot='1試合目';
+    const copyM={id:uid(),round:srcM.round||'1回戦',slot:nextSlotGuess(srcM.slot),wl:'勝',score:'2-0',opp:'',pts:'',note:''};
+    editMatches.splice(i+1,0,copyM);
+    const ma=$('#matchArea');if(ma)ma.innerHTML=renderMatchRowsHTML();
+    const sm=$('#trnSyncMin');if(sm&&(!trnSyncMin||trnSyncMin==(editMatches.length-1)*35)){trnSyncMin=editMatches.length*35;sm.value=trnSyncMin}
+    toast(`「${copyM.round}」にもう1試合追加しました`);
+    return;
+  }
+  else if(a=='rmdph'){
+    editDrawPhotos.splice(+d.i,1);
+    const da=$('#drawPhArea');if(da)da.innerHTML=renderDrawPhotoPreviewHTML();
+    return;
+  }
+  else if(a=='mvm'){
+    syncMatchesFromDOM();
+    const i=+d.i,ni=i+(+d.d);
+    if(ni>=0&&ni<editMatches.length)[editMatches[i],editMatches[ni]]=[editMatches[ni],editMatches[i]];
+    const ma=$('#matchArea');if(ma)ma.innerHTML=renderMatchRowsHTML();
+    return;
+  }
+  else if(a=='delm'){
+    syncMatchesFromDOM();
+    editMatches.splice(+d.i,1);
+    const ma=$('#matchArea');if(ma)ma.innerHTML=renderMatchRowsHTML();
+    return;
+  }
+  else if(a=='sumres'){
+    syncMatchesFromDOM();
+    const txt=summarizeMatchesText(editMatches);
+    if(!txt)return toast('試合を追加してから実行してください');
+    const ri=$('[data-k=result]');if(ri){ri.value=txt;toast(`「${txt}」を反映しました`)}
+    return;
+  }
+  else if(a=='synctrn'){
+    const r=rows.tournaments.find(x=>x.id==d.id);if(!r)return;
+    await syncTournamentToTraining(r,null,null);
+    toast('練習ログに大会の運動負荷を連携しました');
+  }
+  else if(a=='gtree'){keepEd();goalTreeMode=!goalTreeMode;await draw();return}
+  else if(a=='gpct'){
+    const g=rows.goals.find(x=>x.id==d.id);if(!g)return;
+    const np=d.set!=null?+d.set:Math.max(0,Math.min(100,+(g.pct||0)+(+d.d)));
+    g.pct=np;g.updatedAt=Date.now();
+    await put('goals',g);
+    if(g.parentId&&getSet('goalAutoRoll',true))await rollupGoalAncestors(g.parentId);
+    await draw();return;
+  }
+  else if(a=='groll'){
+    await rollupGoalAncestors(d.id);
+    toast('子目標の平均達成率を反映しました');
+    await draw();return;
+  }
+  else if(a=='addsubg'){
+    const pg=rows.goals.find(x=>x.id==d.id);if(!pg)return;
+    const nextLv=GOAL_LV[Math.min(GOAL_LV.indexOf(pg.level)+1,GOAL_LV.length-1)]||'日別';
+    edit={date:selD||today(),level:nextLv,parentId:pg.id,pct:0};
+    await draw();
+    if($('.g'))$('.g').scrollIntoView({behavior:'smooth'});
+    return;
+  }
+  else if(a=='revtpl'){await handleInsertReviewTpl();return}
+  else if(a=='skip'||a=='unskip'||a=='spot'||a=='rec'){
+    const c=rows.circles.find(x=>x.id==d.id);if(!c)return;
+    const targetD=d.d||selD||today();
+    selD=targetD;
+    if(a!='rec')await exc(c,targetD,a!='unskip');
+    if(a=='rec'||a=='spot'){
+      tab='training';
+      edit=a=='rec'?{date:targetD,kind:'通常練習',stat:'実施',circle:c.name,place:c.place,start:c.start,end:c.end,min:calcMin(c.start,c.end),theme:c.theme}:{date:targetD,kind:'スポット参加',stat:'予定'};
+    }
+  }
+  else if(a=='split'){
+    const targetD=d.d||selD||today();
+    const c=rows.circles.find(x=>x.id==d.id),pd=new Date(targetD+'T00:00:00');pd.setDate(pd.getDate()-1);
+    tab='circles';edit={...c,id:undefined,createdAt:undefined,exc:{},date:targetD,to:null,split:c.id,splitTo:fmt(pd)};
+  }
+  else if(a=='setmin'){const el=$('[data-k=min]');if(el)el.value=d.n;return}
+  else if(a=='rmph'){editPhoto=null;const cur=readForm(false);if(cur)edit=cur;await draw();return}
+  else if(a=='spre'){const cur=readForm(false);if(cur)await savePresetFromObj(cur);return}
+  else if(a=='rpre'){const r=rows[tab].find(x=>x.id==d.id);if(r)await savePresetFromObj(r);return}
+  else if(a=='mpre'){openPresetManagerModal();return}
+  else if(a=='qpreall'){await quickLogAllSupplements(d.d);return}
+  else if(a=='apre'){
+    const p=getPresets().find(x=>x.id==d.id);if(!p)return;
+    const baseE=readForm(false)||edit||pre(S[tab]);
+    edit={...baseE,...p.fields};
+    toast(`「${p.label}」をフォームに反映しました`);
+  }
+  else if(a=='qpre'){
+    const p=getPresets().find(x=>x.id==d.id);if(!p)return;
+    const fDate=$('[data-k=date]')?.value||selD||today();
+    const defaults=tab=='nutrition'?{time:nowHM()}:tab=='supplements'?{taken:'した'}:{kind:'自主練習',stat:'実施'};
+    const n=Date.now(),rec={id:uid(),date:fDate,...defaults,...p.fields,createdAt:n,updatedAt:n};
+    await put(tab,rec);toast(`「${p.label}」を記録しました`);
+  }
+  else if(a=='clrq'){
+    qFilter='';showLim=50;
+    const qi=$('#qinp'),cb=$('#clrqBtn'),la=$('#listArea');
+    if(qi)qi.value='';if(cb)cb.style.display='none';if(la)la.innerHTML=renderListItems();
+    return;
+  }
+  else if(a=='more'){
+    showLim+=50;
+    const la=$('#listArea');if(la)la.innerHTML=renderListItems();
+    return;
+  }
+  else return;
+  await draw();
+  if((a=='edit'||a=='goedit'||a=='adopt'||a=='rec'||a=='spot'||a=='split')&&$('.g'))$('.g').scrollIntoView({behavior:'smooth'});
+  else if(a=='gotrn'||(a=='day'&&(tab=='training'||tab=='tournaments')&&rows.tournaments.some(r=>r.date==selD)))scrollTo({top:0,behavior:'smooth'});
+  else if(d.t&&!a)scrollTo(0,0);
+});
+
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(tab=='training'&&(t.dataset.k=='start'||t.dataset.k=='end')){
+    const sc=t.closest('.modal-wrap')||document;
+    const m=calcMin(sc.querySelector('[data-k=start]')?.value,sc.querySelector('[data-k=end]')?.value);
+    const minEl=sc.querySelector('[data-k=min]');
+    if(m!=null&&minEl)minEl.value=m;
+  }else if(t.id=='qinp'){
+    qFilter=t.value;showLim=50;
+    const cb=$('#clrqBtn'),la=$('#listArea');
+    if(cb)cb.style.display=qFilter?'':'none';
+    if(la)la.innerHTML=renderListItems();
+  }
+});
+
+document.addEventListener('change',async e=>{
+  const t=e.target;
+  if(t.id=='rf'&&t.files[0])restoreFile(t.files[0],t);
+  else if(t.id=='xf'&&t.files.length)tcxFiles(t.files);
+  else if(t.id=='cf'&&t.files.length)csvImportFiles(t.files);
+  else if(t.id=='tcxRpeChk'){tcxAutoRpe=t.checked;renderTcxPreview()}
+  else if(t.id=='csvOwChk'){csvOverwrite=t.checked}
+  else if(t.id=='goalAutoRollChk'){await setSet('goalAutoRoll',t.checked)}
+  else if(t.id=='resQuick'&&t.value){
+    const ri=$('[data-k=result]');if(ri)ri.value=t.value;
+    t.value='';
+  }
+  else if(t.dataset.mk=='score'){
+    const row=t.closest('.mrow'),wlEl=row?.querySelector('[data-mk=wl]');
+    if(wlEl&&t.value)wlEl.value=inferWL(t.value,wlEl.value);
+  }
+  else if(t.dataset.mk=='ptspick'&&t.value){
+    const row=t.closest('.mrow'),ptEl=row?.querySelector('[data-mk=pts]');
+    if(ptEl){
+      ptEl.value=ptEl.value.trim()?`${ptEl.value.trim()}, ${t.value}`:t.value;
+    }
+    t.value='';
+  }
+  else if(t.id=='drawPhf'&&t.files.length){
+    let added=0;
+    for(const f of t.files){
+      try{editDrawPhotos.push(await resizeImg(f,1280,0.80));added++}catch(err){}
+    }
+    t.value='';
+    const da=$('#drawPhArea');if(da)da.innerHTML=renderDrawPhotoPreviewHTML();
+    if(added)toast(`対戦表写真 ${added}枚を追加しました`);
+    else toast('画像の読み込みに失敗しました');
+  }
+  else if(tab=='nutrition'&&t.dataset.k=='date'&&t.value){
+    selD=t.value;
+    const na=$('#nutriSumArea');if(na)na.innerHTML=nutriSummaryHTML(t.value);
+  }
+  else if(t.id=='phf'&&t.files[0]){
+    const cur=readForm(false);if(cur)edit=cur;
+    try{editPhoto=await resizeImg(t.files[0]);await draw()}catch(err){toast('画像の読み込みに失敗しました')}
+  }
+  else if(t.id=='selX'||t.id=='selY'||t.id=='selLag'){
+    cxKey=$('#selX').value;cyKey=$('#selY').value;cLag=+$('#selLag').value;
+    draw();
+  }
+  else if(t.id=='bkSel'){await setSet('bkDays',+t.value);toast('バックアップ通知設定を保存しました');draw()}
+  else if(t.id=='thSel'){await setSet('uiTheme',t.value);applyTheme();draw()}
+});
+
+$('nav').innerHTML=NAV_TABS.map(([k,l])=>`<button class=navb data-t=${k}>${l}</button>`).join('');
+try{navigator.storage.persist()}catch(e){}
+draw();
+</script>
+</body>
+</html>
