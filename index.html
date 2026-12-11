@@ -179,6 +179,9 @@ nav .on::after{
   color:#59223f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   box-shadow:0 1px 3px rgba(0,0,0,.18);letter-spacing:-.04em
 }
+.gcal-ganbare.past{
+  background:linear-gradient(180deg,#e9ceff,#c898f8);color:#3a195c
+}
 .gcal-ev{display:block;width:100%;height:15px;line-height:15px;padding:0 3px;border-radius:4px;font-size:9.5px;font-weight:800;color:#fff;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.02em;border:1px solid transparent}
 .gcal-ev.outl{background:rgba(76,184,255,.16)!important;color:#2889d6!important;border-color:#4cb8ff!important}
 :root[data-theme="dark"] .gcal-ev.outl{color:#8ad8ff!important;background:rgba(76,184,255,.2)!important;border-color:#6bc6ff!important}
@@ -266,6 +269,10 @@ input.emo-range::-moz-range-thumb{
   display:inline-flex;align-items:center;gap:3px;padding:3px 9px;border-radius:99px;
   background:linear-gradient(180deg,#ffea85,#f7c13a);color:#5a2140;
   font-size:11.5px;font-weight:900;box-shadow:0 2px 6px rgba(247,193,58,.35)
+}
+.cheer-chip.past{
+  background:linear-gradient(180deg,#e9ceff,#c898f8);color:#3a195c;
+  box-shadow:0 2px 6px rgba(200,152,248,.35)
 }
 .bun-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .bun-note{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:10px;padding:4px 2px}
@@ -1033,7 +1040,8 @@ function cal(inHome=false){
     const shownEvs=evs.slice(0,maxShow);
     const moreCnt=evs.length-shownEvs.length;
     const isSel=ds==selD;
-    const trnBunHTML=(hasTrn&&showBun)?`<div class=gcal-trn-bun><img src="${BUNNIES.peek}" alt="がんばれうさぎ"><span class=gcal-ganbare>がんばれ!</span></div>`:'';
+    const isPastTrn=ds<t;
+    const trnBunHTML=(hasTrn&&showBun)?`<div class=gcal-trn-bun><img src="${isPastTrn?BUNNIES.rest:BUNNIES.peek}" alt="${isPastTrn?'おつかれうさぎ':'がんばれうさぎ'}"><span class="gcal-ganbare${isPastTrn?' past':''}">${isPastTrn?'おつかれ！':'がんばれ！'}</span></div>`:'';
     cellsHTML+=`<button type=button class="gcal-cell${colCls}${isOut?' out':''}${ds==t?' t':''}${isSel?' sel':''}" data-a=day data-d=${ds}>
       <div class=gcal-dnum-row>${isSel?'<span class=gcal-sp>✦</span>':''}<span class=gcal-dnum>${dayNum}</span>${isSel?'<span class=gcal-sp>✦</span>':''}</div>
       ${trnBunHTML}
@@ -1596,11 +1604,12 @@ function renderTopTournamentSpotlight(){
   if((tab!='training'&&tab!='tournaments')||!selD||hideSpotlight)return '';
   const trns=rows.tournaments.filter(r=>r.date==selD);
   if(!trns.length)return '';
+  const isPastSpot=selD<today();
   return `<div id=trnSpotlight class="card spot">
     <div class=spot-head>
       <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">
         <b style="font-size:16px">🏆 ${esc(selD)} の大会詳細</b>
-        ${getSet('showBunny',true)?`<span class=cheer-chip>${bunTag('cheer',22,'がんばれうさぎ')} がんばれ！</span>`:''}
+        ${getSet('showBunny',true)?`<span class="cheer-chip${isPastSpot?' past':''}">${bunTag(isPastSpot?'rest':'cheer',22,isPastSpot?'おつかれうさぎ':'がんばれうさぎ')} ${isPastSpot?'おつかれ！':'がんばれ！'}</span>`:''}
       </div>
       <div>
         <button type=button class="s xs" data-a=tocal>📅 カレンダーへ</button>
