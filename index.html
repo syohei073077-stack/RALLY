@@ -1307,8 +1307,7 @@ function renderTopTournamentSpotlight(){
         ${renderDrawPhotosStrip(r)}
         ${renderMatchLinesHTML(ms)}
         ${!ms.length&&(r.opp||r.score)?`<p style="margin:6px 0">代表記録：${esc(r.score||'-')} ${r.opp?`vs ${esc(r.opp)}`:''}</p>`:''}
-        ${r.memo?`<p style="margin:6px 0;color:var(--fg)"><b>振り返り：</b>
-${esc(r.memo)}</p>`:''}
+        ${r.memo?`<p style="margin:6px 0;color:var(--fg)"><b>振り返り：</b>\n${esc(r.memo)}</p>`:''}
         <div style="margin-top:6px">
           <button type=button class=xs data-a=goedit data-t=tournaments data-id="${esc(r.id)}">編集</button>
           <button type=button class="s xs" data-a=deltrn data-id="${esc(r.id)}">削除</button>
@@ -1519,8 +1518,7 @@ function buildReviewTemplate(refD,kind){
     });
   }
   lines.push('','■ 良かった点（Keep）','・','','■ 課題・改善点（Problem）','・','','■ 次期のアクション（Try）','・');
-  return lines.join('
-');
+  return lines.join('\n');
 }
 
 async function handleInsertReviewTpl(){
@@ -1536,9 +1534,7 @@ async function handleInsertReviewTpl(){
     ['replace','上書き置換する','s'],
     ['cancel','キャンセル','s']
   ]);
-  if(choice=='append'){ta.value=ta.value.trim()+'
-
-'+tpl;toast('末尾に集計データを追記しました')}
+  if(choice=='append'){ta.value=ta.value.trim()+'\n\n'+tpl;toast('末尾に集計データを追記しました')}
   else if(choice=='replace'){ta.value=tpl;toast('集計テンプレートで置換しました')}
 }
 
@@ -2541,14 +2537,13 @@ function viewImgModal(src,caption){
 function csv(k){
   const extra=k=='nutrition'?['hasPhoto']:k=='goals'?['parentId']:k=='tournaments'?['matchesCount','matchesDetail','drawPhotosCount']:[];
   const h=['id',...S[k].f.map(x=>x[0]),...extra,'createdAt','updatedAt'],q=v=>v==null?'':`"${String(v).replace(/"/g,'""')}"`;
-  dl('﻿'+[h.join(','),...rows[k].map(r=>h.map(c=>{
+  dl('\ufeff'+[h.join(','),...rows[k].map(r=>h.map(c=>{
     if(c=='hasPhoto')return q(r.photo?'1':'');
     if(c=='matchesCount')return q(Array.isArray(r.matches)?r.matches.length:0);
     if(c=='drawPhotosCount')return q(Array.isArray(r.drawPhotos)?r.drawPhotos.length:0);
     if(c=='matchesDetail')return q(Array.isArray(r.matches)?r.matches.map(m=>`${m.round||''}${m.slot?`[${m.slot}]`:''}:${m.wl||''}${m.score?`(${m.score}${m.pts?' '+m.pts:''})`:''}${m.opp?' vs '+m.opp:''}`).join(' | '):'');
     return q(r[c]);
-  }).join(','))].join('
-'),`rally-${k}.csv`,'text/csv');
+  }).join(','))].join('\n'),`rally-${k}.csv`,'text/csv');
 }
 
 // Extended TCX Parser
