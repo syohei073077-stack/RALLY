@@ -854,6 +854,95 @@ const suppCatButtons=(list,dateAttr='')=>{
   }).join('');
 };
 
+// ---- Coach comment (generated in-app from local records) ----
+// Reads today's / this week's training evaluations and memos, daily
+// condition and workload, then writes a short summary + advice. Everything
+// stays on-device; no record leaves the browser.
+const EVAL_FIELDS=[['foot','フットワーク'],['smash','スマッシュ'],['recv','レシーブ'],['focus','集中力'],['late','後半パフォーマンス'],['sat','満足度']];
+const EVAL_ADVICE={
+  foot:'フットワークは、6点移動を短いセットで質を落とさず繰り返す練習が効きます。',
+  smash:'スマッシュは、打点の高さと体重移動を意識した半面スマッシュ→前衛連動がおすすめです。',
+  recv:'レシーブは、相手の打つ瞬間に構えを止める（スプリットステップ）タイミングを意識しましょう。',
+  focus:'集中力は、1ラリーごとに「次の1本の狙い」を決めるルーティンで安定します。',
+  late:'後半の落ち込みは、序盤のペース配分とラリー間の呼吸・水分補給で改善できます。',
+  sat:'満足度が伸び悩むときは、テーマを1つに絞って「できた感覚」を持ち帰る練習にしましょう。',
+};
+function coachCommentCard(){
+  const t=today();
+  const done=rows.training.filter(r=>r.date&&r.date<=t&&r.stat!='予定'&&r.stat!='中止'&&r.kind!='休養日');
+  const week=done.filter(r=>diff(r.date,t)<7);
+  const prevWeek=done.filter(r=>diff(r.date,t)>=7&&diff(r.date,t)<14);
+  const todayTr=done.filter(r=>r.date==t);
+  const latest=done[0];
+  const lines=[];
+  const evalOf=r=>EVAL_FIELDS.filter(([k])=>r[k]!=null).map(([k,label])=>({k,label,v:r[k]}));
+  const loadOf=r=>(+(r.min||0))*(+(r.rpe||0));
+
+  // Today (or latest session)
+  const focus=todayTr.length?todayTr:(latest&&diff(latest.date,t)<=3?[latest]:[]);
+  if(focus.length){
+    const r=focus[0],ev=evalOf(r);
+    const head=todayTr.length?'今日':`${r.date}の練習`;
+    let txt=`${head}は${r.theme?`「${esc(r.theme)}」`:'練習'}${r.min?` ${r.min}分`:''}${loadOf(r)?`・負荷${loadOf(r)}AU`:''}。`;
+    if(ev.length){
+      const best=[...ev].sort((a,b)=>b.v-a.v)[0],worst=[...ev].sort((a,b)=>a.v-b.v)[0];
+      if(best.v>=4)txt+=`${best.label}（${best.v}/5）が良かったです。`;
+      if(worst.k!=best.k&&worst.v<=3)txt+=`${worst.label}（${worst.v}/5）は課題として残りました。`;
+      if(best.v<4&&worst.v>3)txt+=`評価は全体的に安定しています（平均${(avg(ev.map(x=>x.v))).toFixed(1)}/5）。`;
+    }
+    if(r.tfat!=null&&r.tfat>=4)txt+=`練習後の疲労度が${r.tfat}/5と高めなので、今夜は回復を優先しましょう。`;
+    if(r.memo)txt+=`メモ：「${esc(String(r.memo).slice(0,80))}${String(r.memo).length>80?'…':''}」`;
+    lines.push(['今日の総括',txt]);
+  }
+
+  // This week
+  if(week.length){
+    const totMin=week.reduce((a,r)=>a+(+(r.min||0)),0);
+    const totLoad=week.reduce((a,r)=>a+loadOf(r),0);
+    let txt=`直近7日で練習${week.length}回・計${totMin}分・総負荷${totLoad}AU。`;
+    const avgs=EVAL_FIELDS.map(([k,label])=>{
+      const cur=week.filter(r=>r[k]!=null).map(r=>r[k]);
+      const prev=prevWeek.filter(r=>r[k]!=null).map(r=>r[k]);
+      return cur.length?{k,label,cur:avg(cur),prev:prev.length?avg(prev):null}:null;
+    }).filter(Boolean);
+    if(avgs.length){
+      const weak=[...avgs].sort((a,b)=>a.cur-b.cur)[0];
+      txt+=`評価平均は${avgs.map(x=>`${x.label}${x.cur.toFixed(1)}`).join('・')}。`;
+      const moved=avgs.filter(x=>x.prev!=null).map(x=>({...x,d:x.cur-x.prev})).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d))[0];
+      if(moved&&Math.abs(moved.d)>=0.5)txt+=`前週比では${moved.label}が${moved.d>0?'上向き':'下向き'}（${moved.prev.toFixed(1)}→${moved.cur.toFixed(1)}）です。`;
+      txt+=`今の課題は${weak.label}（平均${weak.cur.toFixed(1)}/5）です。`;
+    }
+    const sleeps=rows.daily.filter(r=>diff(r.date,t)<7&&r.sleepH!=null).map(r=>r.sleepH);
+    if(sleeps.length)txt+=`平均睡眠は${avg(sleeps).toFixed(1)}時間${avg(sleeps)<6.5?'と短めです':''}。`;
+    const ws=workloadStats(t);
+    if(ws.acwr!=null)txt+=`負荷バランス（ACWR）は${ws.acwr}で${ws.acwrLabel}です。`;
+    lines.push(['今週の総括',txt]);
+  }
+
+  if(!week.length&&!focus.length)return `<div class=card><div class=mu>コーチコメント</div><div class=mu>練習の評価やメモを記録すると、今日・今週の総括とアドバイスをここに表示します。</div></div>`;
+
+  // Advice
+  const adv=[];
+  const avgs=EVAL_FIELDS.map(([k,label])=>{
+    const cur=week.filter(r=>r[k]!=null).map(r=>r[k]);
+    return cur.length?{k,label,cur:avg(cur)}:null;
+  }).filter(Boolean).sort((a,b)=>a.cur-b.cur);
+  if(avgs.length&&avgs[0].cur<=3.5)adv.push(EVAL_ADVICE[avgs[0].k]);
+  const ws=workloadStats(t);
+  if(ws.acwr!=null&&ws.acwr>1.3)adv.push('負荷が上がり気味です。次の練習は強度を落とすか、休養日を挟みましょう。');
+  else if(ws.streak>=4)adv.push(`${ws.streak}日連続で練習しています。そろそろ回復日を入れましょう。`);
+  const memos=[...week.map(r=>r.memo||''),...rows.daily.filter(r=>diff(r.date,t)<7).map(r=>r.memo||'')].join(' ');
+  if(/痛|違和感|張り/.test(memos))adv.push('メモに痛み・違和感の記載があります。無理をせず、続くようなら受診も検討してください。');
+  const bb=bodyBattery();
+  if(bb&&bb.now<30)adv.push('ボディーバッテリーが低めです。今日は軽めの調整と早めの就寝を優先しましょう。');
+  if(adv.length)lines.push(['アドバイス',adv.slice(0,2).join('')]);
+
+  if(!lines.length)return `<div class=card><div class=mu>コーチコメント</div><div class=mu>練習の評価やメモを記録すると、今日・今週の総括とアドバイスをここに表示します。</div></div>`;
+  return `<div class=card><div class=mu>コーチコメント</div>`+
+    lines.map(([h,txt])=>`<div style="margin-top:6px"><b>${h}</b><div>${txt}</div></div>`).join('')+
+  `</div>`;
+}
+
 function homeCheckCard(t){
   const dg=dayDigest(t);
   const sPresets=getSet('presets_supplements',[]);
@@ -892,6 +981,7 @@ function home(){
   const t=today(),T=rows.tournaments.filter(x=>x.date>=t).sort((a,b)=>a.date.localeCompare(b.date))[0],dn=T?diff(t,T.date):null,c=coach(dn),L=rows.daily[0],n=new Set(rows.daily.map(r=>r.date)).size,det=idxDetail(L,base(),n),ws=workloadStats(t);
   return `<h2><span style="display:inline-flex;align-items:center;gap:6px">${bunTag('peek',44,'おもちうさぎ')}<span>RALLY</span></span><span class=mu style="font-weight:400">${t}（${'日月火水木金土'[new Date().getDay()]}）</span></h2>`+
   bodyBatteryCard()+
+  coachCommentCard()+
   backupBanner()+
   `<div class=card>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
