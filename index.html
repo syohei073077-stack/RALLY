@@ -744,6 +744,76 @@ function dayDigest(ds){
   return{dRec,tRecs,trnDone,trnPlan,cOccs,trns,nRecs,sRecs,totKcal,totP,totF,totC,totW,totMin,totLoad,takenCnt,forgotCnt};
 }
 
+// ---- Body Battery (独自推定) ----
+// Morning charge is estimated mainly from health data synced into the daily
+// record: sleep duration (40%), heart rate vs the 14-day baseline (20%),
+// sleep satisfaction (15%) and subjective condition (25%). Missing parts are
+// renormalized, so sleep + heart rate alone already produce a score.
+// Previous-day training load / ACWR subtract a few points. The current value
+// then drains with elapsed time since 07:00 and today's training load (sRPE).
+function bodyBattery(){
+  const t=today(),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+  const L=rows.daily.find(r=>r.date<=t&&diff(r.date,t)<=2&&(r.sleepH!=null||r.rhr!=null))
+        ||rows.daily.find(r=>r.date==t);
+  if(!L)return null;
+  const parts=[];
+  if(L.sleepH!=null)parts.push({label:'睡眠時間',w:40,score:clamp((L.sleepH-4)/4*100,0,100),detail:`${L.sleepH}h`});
+  if(L.rhr!=null){
+    const b=base();
+    const score=b!=null?100-clamp((L.rhr-b)*8,0,100):clamp((70-L.rhr)/20*100,0,100);
+    parts.push({label:'心拍',w:20,score,detail:b!=null?`${L.rhr}bpm（基準${Math.round(b)}）`:`${L.rhr}bpm`});
+  }
+  if(L.sleepQ!=null)parts.push({label:'睡眠満足度',w:15,score:(L.sleepQ-1)*25,detail:`${L.sleepQ}/5`});
+  const subj=[];
+  if(L.fatigue!=null)subj.push((5-L.fatigue)*25);
+  if(L.sore!=null)subj.push((5-L.sore)*25);
+  if(L.light!=null)subj.push((L.light-1)*25);
+  if(L.mot!=null)subj.push((L.mot-1)*25);
+  if(subj.length)parts.push({label:'主観コンディション',w:25,score:avg(subj),detail:`${subj.length}項目`});
+  if(!parts.length)return null;
+  const ws=workloadStats(t);
+  let adj=0;const adjWhy=[];
+  if(ws.prevLoad>=900){adj-=8;adjWhy.push(`前日超高負荷${ws.prevLoad}AU -8`)}
+  else if(ws.prevLoad>=600){adj-=4;adjWhy.push(`前日高負荷${ws.prevLoad}AU -4`)}
+  if(ws.acwr!=null&&ws.acwr>1.5){adj-=10;adjWhy.push(`ACWR急増${ws.acwr} -10`)}
+  else if(ws.acwr!=null&&ws.acwr>1.3){adj-=5;adjWhy.push(`ACWR高負荷${ws.acwr} -5`)}
+  if(ws.streak>=5){adj-=3;adjWhy.push(`${ws.streak}日連続練習 -3`)}
+  const wSum=parts.reduce((a,x)=>a+x.w,0);
+  const morning=clamp(Math.round(parts.reduce((a,x)=>a+x.score*x.w,0)/wSum+adj),0,100);
+  const isToday=L.date==t,nowDate=new Date();
+  const drainTime=isToday?clamp((nowDate.getHours()+nowDate.getMinutes()/60-7)*1.5,0,25):0;
+  const drainLoad=isToday?clamp(ws.todayLoad/40,0,30):0;
+  const now=clamp(Math.round(morning-drainTime-drainLoad),0,100);
+  const label=now>=75?'充電十分':now>=50?'まずまず':now>=30?'低め':'要回復';
+  const advice=now>=75?'しっかり動ける状態です。質の高い練習に使えます。'
+    :now>=50?'通常練習は問題なさそうです。無理な追い込みは控えめに。'
+    :now>=30?'軽めの練習や技術練習中心がおすすめです。'
+    :'回復を優先しましょう。睡眠をしっかり取ってください。';
+  return{date:L.date,isToday,parts,adjWhy,morning,now,label,advice,
+    drainTime:Math.round(drainTime),drainLoad:Math.round(drainLoad),todayLoad:ws.todayLoad,
+    hasSubjective:subj.length>0||L.sleepQ!=null};
+}
+
+function bodyBatteryCard(){
+  const bb=bodyBattery();
+  if(!bb)return `<div class=card><div class=mu>ボディーバッテリー（体力・独自推定）</div><div class=big>同期待ち</div><div class=mu>睡眠データが同期されると、ヘルスケア情報を元に自動で計算します。</div></div>`;
+  const col=bb.now>=50?'var(--ac2)':bb.now>=30?'var(--hi)':'var(--dg)';
+  return `<div class=card>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+      <div class=mu>ボディーバッテリー（体力・独自推定）${bb.isToday?'':`｜${bb.date}分・本日分は同期待ち`}</div>
+      <span class=badge>${bb.label}</span>
+    </div>
+    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+      <div class=big style="color:${col};border-left-color:${col}">${bb.now}</div>
+      <div class=mu>起床時 ${bb.morning} → 現在 ${bb.now}${bb.drainTime||bb.drainLoad?`（時間経過 -${bb.drainTime}${bb.drainLoad?`・今日の練習${bb.todayLoad}AU -${bb.drainLoad}`:''}）`:''}</div>
+    </div>
+    <div class=pbar style="height:12px"><i style="width:${bb.now}%;background:${col}"></i></div>
+    <div class=mu style="margin-top:6px">${bb.parts.map(x=>`${x.label} ${x.detail}（${Math.round(x.score)}点）`).join('・')}${bb.adjWhy.length?`｜${bb.adjWhy.join('・')}`:''}</div>
+    <div style="margin-top:4px">${bb.advice}</div>
+    ${bb.hasSubjective?'':'<div class=mu style="margin-top:4px">体調タブで疲労度などを入力すると、主観コンディションも反映されます。</div>'}
+  </div>`;
+}
+
 function homeCheckCard(t){
   const dg=dayDigest(t);
   const sPresets=getSet('presets_supplements',[]);
@@ -781,6 +851,7 @@ function homeCheckCard(t){
 function home(){
   const t=today(),T=rows.tournaments.filter(x=>x.date>=t).sort((a,b)=>a.date.localeCompare(b.date))[0],dn=T?diff(t,T.date):null,c=coach(dn),L=rows.daily[0],n=new Set(rows.daily.map(r=>r.date)).size,det=idxDetail(L,base(),n),ws=workloadStats(t);
   return `<h2><span style="display:inline-flex;align-items:center;gap:6px">${bunTag('peek',44,'おもちうさぎ')}<span>RALLY</span></span><span class=mu style="font-weight:400">${t}（${'日月火水木金土'[new Date().getDay()]}）</span></h2>`+
+  bodyBatteryCard()+
   backupBanner()+
   `<div class=card>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
