@@ -409,7 +409,7 @@ const S={
   daily:{f:[D,N('sleepH','睡眠時間h',2,12,.5),G('sleepQ','睡眠満足度'),B('fatigue','疲労度'),B('sore','筋肉痛'),G('mot','モチベーション'),G('light','身体の軽さ'),NI('rhr','安静時心拍bpm',30,150),N('wt','体重kg',30,150),TA('memo','メモ')]},
   training:{f:[D,O('kind','種類',KINDS),O('stat','状況',['予定','実施','中止']),T('circle','サークル名'),T('place','場所'),TM('start','開始'),TM('end','終了'),O('theme','テーマ',THEMES),NI('min','練習時間分',0,600),N('rpe','練習強度',1,10,1,'r'),G('foot','フットワーク'),G('smash','スマッシュ'),G('recv','レシーブ'),G('focus','集中力'),G('late','後半パフォーマンス'),G('sat','満足度'),B('tfat','練習後の疲労度'),TA('memo','メモ')]},
   nutrition:{f:[D,TM('time','時刻'),T('name','食事名'),NI('kcal','kcal',0,5000),N('p','タンパク質g',0,300),N('fat','脂質g',0,300),N('c','炭水化物g',0,800),NI('water','水分ml',0,5000),G('full','満腹感'),G('gut','胃腸の調子'),TA('memo','メモ')]},
-  supplements:{f:[D,T('name','商品名'),T('maker','メーカー'),T('dose','摂取量'),O('timing','タイミング',['朝','練習前','練習中','練習後','夜']),T('ingr','成分'),T('amt','含有量'),T('purpose','目的'),O('taken','摂取',['した','忘れた'])]},
+  supplements:{f:[D,T('name','商品名'),T('maker','メーカー'),T('dose','摂取量'),O('timing','タイミング',['朝食後','運動前','運動中','運動後','夕食後','就寝前','その他']),T('ingr','成分'),T('amt','含有量'),T('purpose','目的'),O('taken','摂取',['した','忘れた'])]},
   goals:{f:[D,O('level','階層',GOAL_LV),T('title','目標'),NI('pct','達成率%',0,100)]},
   tournaments:{f:[D,T('name','大会名'),T('event','種目'),T('place','開催場所'),O('imp','重要度',['高','中','低']),T('goal','目標'),T('result','最終結果（自動集計可）'),T('opp','代表対戦相手（単一記録用）'),O('score','代表スコア（単一記録用）',['2-0','2-1','1-2','0-2']),TA('memo','振り返り')]},
   reviews:{f:[D,O('kind','種類',['週次','月次','大会後','年間']),TA('memo','内容')]},
@@ -544,6 +544,7 @@ async function load(){
   const allTh=allThemeOptions();
   S.training.f.find(x=>x[0]=='theme')[5]=allTh;
   S.circles.f.find(x=>x[0]=='theme')[5]=allTh;
+  await seedSupplements();
 }
 const getSet=(id,fb)=>{const r=(rows.settings||[]).find(x=>x.id==id);return r&&r.v!==undefined?r.v:fb};
 const setSet=async(id,v)=>{const n=Date.now(),o=(rows.settings||[]).find(x=>x.id==id);await put('settings',{id,v,createdAt:o?.createdAt||n,updatedAt:n})};
@@ -814,6 +815,45 @@ function bodyBatteryCard(){
   </div>`;
 }
 
+// ---- Supplement presets (seeded once) ----
+// The user's regular supplements, grouped by timing category so each
+// category can be logged with one tap. Seeded into the existing
+// presets_supplements setting on first launch only (suppSeedV1 flag), so
+// later edits/deletions in the preset manager are never overwritten.
+const SUPP_CATS=['朝食後','運動前','運動中','運動後','夕食後','就寝前','その他'];
+const SUPP_SEED=[
+  ['朝食後','アスタキサンチン','Nature in','10mg'],
+  ['朝食後','タイムリリースビタミンB','DHC','460mg'],
+  ['朝食後','オメガ3フィッシュオイル','ナウフーズ','1錠'],
+  ['運動中','EAA','JACKS','βアラニン1300mg・EAA8500mg'],
+  ['運動後','ソイプロテイン','INNOCENT','30g'],
+  ['運動後','クレアチン','wout','5g'],
+  ['運動後','マルトデキストリン','Grok','30g'],
+  ['夕食後','乳酸菌','ラクトフィット','20億CFU'],
+  ['就寝前','コラーゲン','DHC','1062mg'],
+  ['就寝前','タイムリリースビタミンC','DHC','1000mg'],
+  ['就寝前','亜鉛','DHC','15mg'],
+  ['就寝前','マグネシウム','健やかの杜','210mg・高濃度ビタミンD 1400IU'],
+];
+async function seedSupplements(){
+  if(getSet('suppSeedV1',false))return;
+  const ps=getSet('presets_supplements',[]).slice();
+  for(const[timing,name,maker,dose]of SUPP_SEED){
+    if(ps.some(x=>x.fields?.name==name))continue;
+    ps.push({id:uid(),label:`${timing} ${name}`,fields:{name,maker,dose,timing}});
+  }
+  await setSet('presets_supplements',ps);
+  await setSet('suppSeedV1',true);
+  rows.settings=await all('settings');
+}
+const suppCatButtons=(list,dateAttr='')=>{
+  const cats=SUPP_CATS.filter(c=>list.some(x=>x.fields?.timing==c));
+  return cats.map(c=>{
+    const n=list.filter(x=>x.fields?.timing==c).length;
+    return `<button type=button class=xs data-a=qprecat data-cat="${c}"${dateAttr}>${c}まとめて記録(${n})</button>`;
+  }).join('');
+};
+
 function homeCheckCard(t){
   const dg=dayDigest(t);
   const sPresets=getSet('presets_supplements',[]);
@@ -842,7 +882,7 @@ function homeCheckCard(t){
       <div class=chk-item>
         <div class=chk-head><b>サプリ</b><span class="badge ${dg.sRecs.length?'ok':'pend'}">${dg.sRecs.length?`✓ 摂取${dg.takenCnt}件`:'未記録'}</span></div>
         <div class=mu>${dg.sRecs.length?`摂取 ${dg.takenCnt}件${dg.forgotCnt?`（忘れ${dg.forgotCnt}件）`:''}`:(sPresets.length?`定番サプリ ${sPresets.length}種 登録済`:'サプリ・プロテインを記録')}</div>
-        <div>${unloggedSupp.length?`<button class=xs data-a=qpreall data-d=${t}>定番を一括記録(${unloggedSupp.length})</button>`:''}<button class="${unloggedSupp.length||dg.sRecs.length?'s ':''}xs" data-a=go data-t=supplements data-d=${t}>${dg.sRecs.length?'確認・追加':'記録する'}</button></div>
+        <div>${unloggedSupp.length?suppCatButtons(unloggedSupp,` data-d=${t}`)+`<button class="s xs" data-a=qpreall data-d=${t}>全部まとめて記録(${unloggedSupp.length})</button>`:''}<button class="${unloggedSupp.length||dg.sRecs.length?'s ':''}xs" data-a=go data-t=supplements data-d=${t}>${dg.sRecs.length?'確認・追加':'記録する'}</button></div>
       </div>
     </div>
   </div>`;
@@ -1962,7 +2002,7 @@ function presetBar(){
     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px">
       <span class=mu>定番プリセット（名前タップでフォーム反映 ／「＋即記録」で即時保存）</span>
       <div>
-        ${tab=='supplements'&&ps.length>1?`<button type=button class=xs data-a=qpreall>定番を一括記録</button>`:''}
+        ${tab=='supplements'&&ps.length?suppCatButtons(ps)+`<button type=button class="s xs" data-a=qpreall>全部まとめて記録</button>`:''}
         <button type=button class="s xs" data-a=mpre>⚙ 編集・並替${ps.length?`(${ps.length})`:''}</button>
       </div>
     </div>`+
@@ -3392,9 +3432,9 @@ async function savePresetFromObj(obj,defaultName){
   draw();
 }
 
-async function quickLogAllSupplements(targetDate){
-  const ps=getPresets('supplements');
-  if(!ps.length)return toast('サプリの定番プリセットが未登録です');
+async function quickLogAllSupplements(targetDate,cat){
+  const ps=getPresets('supplements').filter(x=>!cat||x.fields?.timing==cat);
+  if(!ps.length)return toast(cat?`「${cat}」の定番サプリが未登録です`:'サプリの定番プリセットが未登録です');
   const ds=targetDate||$('[data-k=date]')?.value||selD||today();
   const existing=rows.supplements.filter(r=>r.date==ds);
   const now=Date.now();let cnt=0;
@@ -3403,8 +3443,8 @@ async function quickLogAllSupplements(targetDate){
     await put('supplements',{id:uid(),date:ds,taken:'した',...p.fields,createdAt:now+cnt,updatedAt:now+cnt});
     cnt++;
   }
-  if(!cnt)return toast(`${ds} はすべての定番サプリが記録済みです`);
-  toast(`定番サプリ ${cnt}件を一括記録しました`);
+  if(!cnt)return toast(`${ds} は${cat?`「${cat}」の`:''}定番サプリがすべて記録済みです`);
+  toast(`${cat?`「${cat}」の`:''}定番サプリ ${cnt}件を一括記録しました`);
   await draw();
 }
 
@@ -3645,6 +3685,7 @@ document.addEventListener('click',async e=>{
   else if(a=='rpre'){const r=rows[tab].find(x=>x.id==d.id);if(r)await savePresetFromObj(r);return}
   else if(a=='mpre'){openPresetManagerModal();return}
   else if(a=='qpreall'){await quickLogAllSupplements(d.d);return}
+  else if(a=='qprecat'){await quickLogAllSupplements(d.d,d.cat);return}
   else if(a=='apre'){
     const p=getPresets().find(x=>x.id==d.id);if(!p)return;
     const baseE=readForm(false)||edit||pre(S[tab]);
