@@ -100,6 +100,8 @@ u.sq{border-radius:2px;width:6px;height:6px}
 .chk-item{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;gap:4px}
 .chk-head{display:flex;align-items:center;justify-content:space-between;gap:4px}
 .pfc-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--bd);margin:6px 0}
+.est-box{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:7px 9px;margin-top:6px;font-size:12px}
+.est-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px}
 .pfc-bar>span{display:block;height:100%}
 .n-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-top:8px}
 .n-box{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:7px 9px}
@@ -207,6 +209,23 @@ hr.sep{border:0;border-top:1px solid var(--bd);margin:10px 0}
   <option value="21-18, 19-21, 21-16"></option>
   <option value="16-21, 18-21"></option>
   <option value="21-19, 17-21, 18-21"></option>
+</datalist>
+<datalist id="foodOpts">
+  <option value="ご飯 味噌汁 焼き魚 納豆"></option>
+  <option value="おにぎり2個 サラダチキン"></option>
+  <option value="カレーライス"></option>
+  <option value="親子丼"></option>
+  <option value="牛丼"></option>
+  <option value="唐揚げ定食"></option>
+  <option value="生姜焼き定食"></option>
+  <option value="醤油ラーメン"></option>
+  <option value="かけうどん"></option>
+  <option value="パスタ ミートソース"></option>
+  <option value="食パン2枚 目玉焼き コーヒー"></option>
+  <option value="バナナ プロテイン"></option>
+  <option value="エネルギーゼリー"></option>
+  <option value="ポカリスエット 500ml"></option>
+  <option value="水 500ml"></option>
 </datalist>
 <script>
 const D=['date','日付','d'],
@@ -378,7 +397,11 @@ function idxDetail(L,b,n){
 
 function coach(dn){
   const L=rows.daily[0];
-  if(!L||diff(L.date,today())>2)return{msg:'直近2日以内の体調記録がありません（データ不足）'};
+  const ws=workloadStats(today());
+  if(!L||diff(L.date,today())>2){
+    const extra=ws.acwr!=null?`（現在の練習負荷比 ACWR: ${ws.acwr.toFixed(2)}・${ws.acwrLabel}）`:'';
+    return{msg:`直近2日以内の体調記録がないため詳細提案は待機中です${extra}。<br><button class=xs data-a=go data-t=daily data-d=${today()}>体調を記録してAI分析を使う</button>`};
+  }
   const th=themes()[new Date().getDay()],b=base(),ws=workloadStats(today()),why=[];
   let k=0;const f=(c,m,w=1)=>{if(c){k+=w;why.push(m)}};
   f(L.fatigue>=4,'疲労感が高い');
@@ -536,7 +559,7 @@ function home(){
     <div class=kpi><span class=mu>負荷比 (ACWR)</span><b>${ws.acwr!=null?ws.acwr.toFixed(2):'-'}</b><span class=mu>${ws.acwrLabel}</span></div>
     <div class=kpi><span class=mu>連続練習 / 前日負荷</span><b>${ws.streak}日 / ${ws.prevLoad}AU</b></div>
   </div></div>
-  <div class=card><div class=mu>オフラインコーチの提案（自動確定されません）</div>${c.msg||`<b>${esc(c.theme)}</b> ${c.rpe!=null?`目標RPE ${c.rpe}・${c.min}分`:'完全休養・アクティブレスト'}<ul>${c.why.map(w=>`<li>${esc(w)}</li>`).join('')||'<li>目立った不調や過負荷は記録されていません</li>'}</ul><button data-a=adopt data-v="${esc(JSON.stringify({date:t,kind:c.rpe==null?'休養日':'通常練習',stat:'予定',theme:c.theme,rpe:c.rpe,min:c.min}))}">採用して練習記録へ</button>`}</div>`+
+  <div class=card><div class=mu>🤖 AIコーチの提案（体調・負荷・大会期分けから自動分析）</div>${c.msg||`<b>${esc(c.theme)}</b> ${c.rpe!=null?`目標RPE ${c.rpe}・${c.min}分`:'完全休養・アクティブレスト'}<ul>${c.why.map(w=>`<li>${esc(w)}</li>`).join('')||'<li>目立った不調や過負荷は記録されていません</li>'}</ul><button data-a=adopt data-v="${esc(JSON.stringify({date:t,kind:c.rpe==null?'休養日':'通常練習',stat:'予定',theme:c.theme,rpe:c.rpe,min:c.min}))}">採用して練習記録へ</button>`}</div>`+
   (homeCalOpen?cal(true):`<div class=card style="display:flex;justify-content:space-between;align-items:center"><b>📅 統合カレンダー</b><button class="s xs" data-a=toghcal>カレンダーを開く</button></div>`);
 }
 
@@ -548,6 +571,7 @@ const inp0=([k,l,t,a,b,o],v,intMode)=>t=='s'
 const inp=(f,v)=>{
   const[k,,t,a,b,st,kd]=f;
   if(t=='ta')return `<textarea data-k=${k} rows=4>${esc(v??'')}</textarea>`;
+  if(tab=='nutrition'&&k=='name')return `<input data-k=name list=foodOpts placeholder="例：カレーライス / おにぎり2個 サラダチキン / 唐揚げ定食" value="${esc(v??'')}">`;
   if(tab=='tournaments'&&k=='event')return `<input data-k=event list=eventOpts placeholder="シングルス / ダブルス / 団体戦 など" value="${esc(v??'')}">`;
   if(tab=='tournaments'&&k=='result'){
     const opts=RESULT_OPTS;
@@ -1286,6 +1310,289 @@ function openPresetManagerModal(){
   document.body.append(w);
 }
 
+// Coarse Calorie, PFC & Water Estimator from Dish Name
+let mealScale=1;
+// [keywords, kcal, p, fat, c, water, baseGrams(optional)]
+const FOOD_DB=[
+  [['カツカレー'],1050,30,42,135,0],
+  [['カレーライス','カレー'],760,20,24,112,0],
+  [['ハヤシライス'],740,19,25,106,0],
+  [['オムライス'],720,22,26,96,0],
+  [['チャーハン','炒飯','やきめし'],680,18,24,95,0],
+  [['ピラフ','エビピラフ'],600,15,18,92,0],
+  [['牛丼'],730,22,25,102,0],
+  [['豚丼'],760,25,26,104,0],
+  [['親子丼'],680,28,16,102,0],
+  [['カツ丼','かつ丼'],890,32,34,110,0],
+  [['天丼'],820,20,30,114,0],
+  [['海鮮丼','刺身丼','鉄火丼','サーモン丼'],640,32,12,98,0],
+  [['中華丼'],710,22,22,102,0],
+  [['麻婆丼','マーボー丼'],740,24,26,98,0],
+  [['ビビンバ','石焼ビビンバ'],670,22,20,98,0],
+  [['お茶漬け','茶漬け'],310,10,3,58,150],
+  [['雑炊','おじや'],340,14,5,58,200],
+  [['おかゆ','お粥'],220,5,1,46,200],
+  [['寿司','握り寿司','お寿司'],560,28,10,86,0],
+  [['巻き寿司','恵方巻','太巻き'],520,16,10,90,0],
+  [['おにぎり','おむすび'],185,4,1.5,39,0],
+  [['玄米ご飯','玄米'],240,5,2,51,0,150],
+  [['ご飯','白米','ライス','ごはん'],250,4,0.5,55,0,150],
+  [['餅','切り餅','お餅'],120,2.5,0.3,26,0],
+
+  [['唐揚げ定食','からあげ定食'],920,38,38,102,150],
+  [['生姜焼き定食','しょうが焼き定食'],860,34,32,104,150],
+  [['とんかつ定食','トンカツ定食'],980,36,44,106,150],
+  [['焼き魚定食','焼魚定食','鮭定食','サバ定食'],680,34,18,92,150],
+  [['サバ味噌定食','さば味噌定食'],760,34,26,94,150],
+  [['ハンバーグ定食'],880,32,38,98,150],
+  [['野菜炒め定食'],720,24,24,98,150],
+  [['焼肉定食'],910,35,40,100,150],
+  [['チキン南蛮定食'],960,36,44,102,150],
+  [['のり弁','海苔弁当'],740,22,24,106,0],
+  [['幕の内弁当'],760,26,22,110,0],
+  [['弁当','コンビニ弁当'],750,25,24,105,0],
+
+  [['つけ麺'],760,28,16,120,150],
+  [['担々麺','坦々麺'],820,26,38,90,250],
+  [['豚骨ラーメン','とんこつラーメン'],720,25,30,84,250],
+  [['味噌ラーメン','みそラーメン'],690,24,24,90,250],
+  [['醤油ラーメン','しょうゆラーメン','中華そば','ラーメン'],580,22,16,84,250],
+  [['塩ラーメン'],550,21,14,82,250],
+  [['カップラーメン','カップ麺'],380,9,15,52,250],
+  [['焼うどん'],540,16,14,84,0],
+  [['肉うどん'],560,22,12,88,250],
+  [['きつねうどん'],470,15,9,80,250],
+  [['うどん','かけうどん','ざるうどん'],360,10,2,74,250],
+  [['天ぷらそば'],540,18,16,78,250],
+  [['そば','ざるそば','かけそば'],340,14,2,66,200],
+  [['焼きそば','やきそば'],560,16,20,78,0],
+  [['そうめん','素麺'],330,10,1.5,68,200],
+  [['冷やし中華'],510,19,12,80,100],
+  [['ちゃんぽん'],650,26,20,88,300],
+  [['カルボナーラ'],780,24,38,82,0],
+  [['ミートソース','ボロネーゼ'],680,24,22,92,0],
+  [['ペペロンチーノ'],590,14,22,82,0],
+  [['ナポリタン'],660,18,22,94,0],
+  [['たらこパスタ','明太子パスタ'],610,20,20,84,0],
+  [['パスタ','スパゲッティ','スパゲティ'],640,20,20,90,0],
+
+  [['チーズバーガー'],360,18,18,32,0],
+  [['ハンバーガー'],300,15,12,32,0],
+  [['ビッグマック','ダブルチーズ'],520,27,28,40,0],
+  [['カレーパン'],340,8,18,36,0],
+  [['焼きそばパン'],350,10,11,52,0],
+  [['メロンパン'],380,7,11,63,0],
+  [['あんパン','アンパン','クリームパン'],290,7,6,52,0],
+  [['クロワッサン'],240,5,13,26,0],
+  [['サンドイッチ','サンドウィッチ'],340,14,14,38,0],
+  [['ホットドッグ'],340,13,17,33,0],
+  [['ピザ'],320,13,13,36,0],
+  [['フレンチトースト'],380,11,15,48,0],
+  [['パンケーキ','ホットケーキ'],420,10,12,68,0],
+  [['シリアル','グラノーラ','フルグラ'],240,5,7,39,0],
+  [['食パン','トースト','パン'],175,5.5,3,31,0],
+
+  [['サラダチキン'],125,24,1.5,1,0,110],
+  [['鶏むね肉','鶏胸肉','チキンソテー'],220,34,8,1,0,150],
+  [['鶏もも肉','チキンステーキ'],310,26,21,2,0,150],
+  [['ささみ','ササミ'],130,27,1.2,0,0,110],
+  [['唐揚げ','からあげ','から揚げ'],360,22,24,14,0],
+  [['焼き鳥','やきとり'],240,24,13,5,0],
+  [['チキン南蛮'],520,26,34,26,0],
+  [['ステーキ','ビーフステーキ'],480,34,36,2,0,180],
+  [['焼肉'],460,26,36,6,0],
+  [['ハンバーグ'],430,22,28,20,0],
+  [['生姜焼き','しょうが焼き'],390,24,25,14,0],
+  [['とんかつ','トンカツ'],510,26,35,22,0],
+  [['豚しゃぶ','冷しゃぶ'],290,24,19,3,0],
+  [['肉じゃが'],280,11,11,34,0],
+  [['餃子','ぎょうざ'],320,13,17,28,0],
+  [['焼売','しゅうまい'],240,11,12,21,0],
+  [['麻婆豆腐','マーボー豆腐'],360,20,24,14,0],
+  [['回鍋肉','ホイコーロー'],410,18,30,16,0],
+  [['青椒肉絲','チンジャオロース'],340,19,22,15,0],
+  [['サバ味噌','さば味噌','鯖の味噌煮'],340,22,22,12,0],
+  [['サバ塩','さば塩','鯖焼き','サバ'],310,23,23,0.5,0],
+  [['鮭','しゃけ','サケ','焼き鮭'],190,23,10,0.2,0],
+  [['焼き魚','焼魚','魚'],210,23,12,1,0],
+  [['刺身','お刺身','マグロ','サーモン'],200,26,9,1,0],
+  [['ツナ缶','ツナ'],160,16,10,0.2,0],
+  [['目玉焼き'],110,7,8,0.5,0],
+  [['ゆで卵','卵','たまご','生卵'],80,6.5,5.5,0.2,0],
+  [['卵焼き','玉子焼き','だし巻き卵'],160,10,11,5,0],
+  [['オムレツ'],230,13,18,3,0],
+  [['納豆'],95,8,5,6,0],
+  [['冷奴','豆腐','とうふ'],90,8,5,2.5,0],
+  [['厚揚げ'],180,12,13,2,0],
+
+  [['豚汁','とん汁'],170,9,8,14,200],
+  [['味噌汁','みそ汁'],45,2.5,1.2,5.5,160],
+  [['コーンスープ','ポタージュ'],130,3,5,18,160],
+  [['春雨スープ'],110,3,2,20,200],
+  [['スープ','コンソメスープ','中華スープ','わかめスープ'],60,3,2,7,180],
+  [['ポテトサラダ','ポテサラ'],180,3,11,17,0],
+  [['サラダ','野菜サラダ','グリーンサラダ'],65,2,3,7,0],
+  [['ポテトフライ','フライドポテト','ポテチ'],320,4,18,36,0],
+  [['枝豆','えだまめ'],110,9,5,7,0],
+  [['キムチ'],35,1.5,0.4,6,0],
+  [['おひたし','ほうれん草','小松菜'],30,2.5,0.4,4,0],
+  [['きんぴら','ひじき'],95,3,3.5,13,0],
+
+  [['ホエイプロテイン','プロテイン'],120,22,1.5,4,200],
+  [['エネルギーゼリー','inゼリー','ウィダー'],180,0,0,45,150],
+  [['カロリーメイト'],200,4.2,11.1,21.7,0],
+  [['羊羹','ようかん','スポーツようかん'],170,1.5,0.2,40,0],
+  [['カステラ'],160,3.2,2.4,31,0],
+  [['大福','団子','だんご','どら焼き','まんじゅう'],220,4,1.5,48,0],
+  [['バナナ'],90,1,0.2,22.5,0],
+  [['りんご','リンゴ'],80,0.3,0.2,21,0],
+  [['みかん','オレンジ'],55,0.8,0.1,13.5,0],
+  [['キウイ'],55,1,0.1,13,0],
+  [['いちご','ぶどう'],60,0.7,0.2,15,0],
+  [['ヨーグルト','オイコス'],95,8,2.5,10,0],
+  [['牛乳','ミルク'],135,6.6,7.6,9.6,200,200],
+  [['豆乳'],105,7.2,5.2,6.8,200,200],
+  [['チーズ','6pチーズ'],70,4.5,5.6,0.3,0],
+  [['プリン'],150,4.5,6.5,18,0],
+  [['アイスクリーム','アイス'],210,3.5,11,24,0],
+  [['シュークリーム'],230,4.5,15,19,0],
+  [['ケーキ','ショートケーキ'],340,5,21,33,0],
+  [['チョコレート','チョコ'],160,2,10,16,0],
+  [['クッキー','ビスケット'],180,2.2,8.5,24,0],
+
+  [['ポカリスエット','ポカリ','アクエリアス','スポーツドリンク','スポドリ'],110,0,0,27.5,500,500],
+  [['水','ミネラルウォーター','白湯','炭酸水'],0,0,0,0,500,500],
+  [['麦茶','緑茶','烏龍茶','お茶','ほうじ茶','紅茶'],0,0,0,0,350,350],
+  [['ブラックコーヒー','コーヒー','アイスコーヒー'],8,0.4,0,1.4,200,200],
+  [['カフェラテ','カフェオレ'],95,4.2,4.5,9.5,220,220],
+  [['オレンジジュース','リンゴジュース','野菜ジュース','ジュース'],95,0.8,0,22,200,200],
+  [['コーラ','サイダー','炭酸飲料'],160,0,0,40,350,350],
+  [['ビール','発泡酒'],145,1.2,0,11,350,350]
+];
+
+function estimateOneItem(raw){
+  let s=raw.trim();
+  if(!s)return null;
+  let mult=1;
+  if(/特盛|メガ|2人前/.test(s))mult*=1.6;
+  else if(/大盛|おおもり|大きめ|ビッグ/.test(s))mult*=1.3;
+  else if(/小盛|少なめ|軽め|ミニ/.test(s))mult*=0.7;
+  else if(/(^|[^一-龥])半(分|ライス|チャーハン|ラーメン|玉)?/.test(s)||/ハーフ/.test(s))mult*=0.55;
+
+  const cntM=s.match(/([0-9０-９]+(?:\.[0-9０-９]+)?)\s*(個|コ|こ|枚|杯|本|切れ|皿|パック|袋|缶|人前|玉|貫)/);
+  if(cntM){
+    const n=parseFloat(cntM[1].replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)));
+    if(n>0&&n<=20)mult*=n;
+  }
+  const gM=s.match(/([0-9０-９]+)\s*(g|グラム)/i);
+  const mlM=s.match(/([0-9０-９]+(?:\.[0-9０-９]+)?)\s*(ml|ミリ|l|リットル)/i);
+
+  const low=s.toLowerCase();
+  let hit=null,bestLen=0;
+  for(const row of FOOD_DB){
+    for(const kw of row[0]){
+      if(low.includes(kw.toLowerCase())&&kw.length>bestLen){
+        hit=row;bestLen=kw.length;
+      }
+    }
+  }
+  if(!hit){
+    if(/丼/.test(s))hit=[['丼'],720,24,22,102,0];
+    else if(/定食|セット/.test(s))hit=[['定食'],820,30,28,105,150];
+    else if(/弁当/.test(s))hit=[['弁当'],740,24,24,104,0];
+    else if(/カレー/.test(s))hit=[['カレー'],760,20,24,112,0];
+    else if(/ラーメン|麺/.test(s))hit=[['麺'],620,22,18,88,200];
+    else if(/うどん|そば/.test(s))hit=[['うどん'],380,12,3,74,200];
+    else if(/パスタ|スパ/.test(s))hit=[['パスタ'],650,20,21,90,0];
+    else if(/パン|サンド|バーガー/.test(s))hit=[['パン'],320,10,12,42,0];
+    else if(/サラダ/.test(s))hit=[['サラダ'],85,3,4,9,0];
+    else if(/スープ|汁/.test(s))hit=[['スープ'],80,4,3,9,180];
+    else if(/揚げ|フライ|カツ|天ぷら/.test(s))hit=[['揚げ物'],420,20,28,20,0];
+    else if(/焼き|ステーキ|グリル/.test(s))hit=[['焼き物'],310,24,20,6,0];
+    else if(/炒め/.test(s))hit=[['炒め物'],330,16,22,14,0];
+    else if(/ジュース|ドリンク|茶|水/.test(s))hit=[['飲料'],60,0,0,15,250,250];
+    else hit=[['一般料理'],380,15,14,45,0];
+  }
+
+  let[,kcal,p,fat,c,water,baseVol]=hit;
+  if(gM){
+    const gv=parseFloat(gM[1].replace(/[０-９]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0)));
+    const refG=baseVol||150;
+    if(gv>0&&gv<=2000)mult*=(gv/refG);
+  }
+  if(mlM){
+    let mv=parseFloat(mlM[1].replace(/[０-９]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0)));
+    if(/^l|リットル/i.test(mlM[2]))mv*=1000;
+    if(mv>0&&mv<=5000){
+      if(baseVol>0)mult*=(mv/baseVol);
+      else water=mv;
+    }
+  }
+  return{
+    kcal:kcal*mult,
+    p:p*mult,
+    fat:fat*mult,
+    c:c*mult,
+    water:(mlM&&!baseVol)?water:water*mult
+  };
+}
+
+function estimateMealFromName(name,scale=mealScale){
+  const parts=String(name||'').split(/[\s　、,・+＋/＆&と
+]+/).map(x=>x.trim()).filter(Boolean);
+  if(!parts.length)return null;
+  let kcal=0,p=0,fat=0,c=0,water=0,cnt=0;
+  for(const pt of parts){
+    const r=estimateOneItem(pt);
+    if(r){kcal+=r.kcal;p+=r.p;fat+=r.fat;c+=r.c;water+=r.water;cnt++}
+  }
+  if(!cnt)return null;
+  return{
+    kcal:Math.round(kcal*scale),
+    p:+(p*scale).toFixed(1),
+    fat:+(fat*scale).toFixed(1),
+    c:+(c*scale).toFixed(1),
+    water:Math.round(water*scale),
+    parts:cnt
+  };
+}
+
+function renderMealEstPreview(name){
+  const est=estimateMealFromName(name,mealScale);
+  if(!est)return `<div class=mu>料理名を入力すると、大枠のカロリー・PFC・水分を自動計算します（例：「ご飯 味噌汁 焼き魚」「おにぎり2個 サラダチキン」）</div>`;
+  return `<div class=est-row>
+    <div>
+      <span class=badge style="margin-left:0">大枠推定${est.parts>1?`(${est.parts}品合算)`:''}</span>
+      <b> 約 ${est.kcal} kcal</b>
+      <span class=mu>（P ${est.p}g / F ${est.fat}g / C ${est.c}g${est.water?` / 水分 ${est.water}ml`:''}）</span>
+    </div>
+    <button type=button class=xs data-a=applyest>数値を反映</button>
+  </div>
+  <div class=chips style="margin:5px 0 0">
+    <span class=mu>量：</span>
+    ${[[0.7,'少なめ(0.7倍)'],[1,'普通(1倍)'],[1.3,'大盛り(1.3倍)'],[2,'2人前(2倍)']].map(([sc,lb])=>`<button type=button class="${Math.abs(mealScale-sc)<0.01?'':'s'} xs" data-a=mscale data-sc=${sc}>${lb}</button>`).join('')}
+  </div>`;
+}
+
+function applyMealEstToInputs(est,overwriteAll=true){
+  if(!est)return;
+  const setV=(k,v,allowZero)=>{
+    const el=$(`[data-k=${k}]`);if(!el)return;
+    if(!overwriteAll&&el.value!=='')return;
+    if(v>0||allowZero)el.value=v;
+  };
+  setV('kcal',est.kcal,true);
+  setV('p',est.p,true);
+  setV('fat',est.fat,true);
+  setV('c',est.c,true);
+  if(est.water>0)setV('water',est.water,false);
+}
+
+function foodEstField(f,e){
+  if(tab!='nutrition'||f[0]!='name')return '';
+  return `<div id=mealEstBox class=est-box>${renderMealEstPreview(e?.name||'')}</div>`;
+}
+
 function photoField(){
   if(tab!='nutrition')return '';
   const kb=editPhoto?Math.round(editPhoto.length*0.75/1024):0;
@@ -1362,7 +1669,7 @@ function crud(hideHead=false){
     (tab=='nutrition'?`<div id=nutriSumArea>${nutriSummaryHTML(e.date)}</div>`:'')+
     tournamentStatsCard()+
     presetBar()+
-    `<div class=card><div class=g>${s.f.map(f=>`<label class="${f[2]=='ta'||(tab=='training'&&f[0]=='min')?'full':''}">${f[1]}${f[2]=='n'?`（${f[3]}〜${f[4]}）`:''}${inp(f,e[f[0]])}${minQuickField(f)}</label>`).join('')}${goalExtraFields(e)}${reviewExtraBar()}${tournamentExtraFields()}${photoField()}</div>`+
+    `<div class=card><div class=g>${s.f.map(f=>`<label class="${f[2]=='ta'||(tab=='training'&&f[0]=='min')||(tab=='nutrition'&&f[0]=='name')?'full':''}">${f[1]}${f[2]=='n'?`（${f[3]}〜${f[4]}）`:''}${inp(f,e[f[0]])}${minQuickField(f)}${foodEstField(f,e)}</label>`).join('')}${goalExtraFields(e)}${reviewExtraBar()}${tournamentExtraFields()}${photoField()}</div>`+
     `<button data-a=save>${e.id?'更新':'登録'}</button>${e.id?'<button class=s data-a=cancel>取消</button>':''}`+
     `${hasPresets()?'<button class=s data-a=spre>★ 定番登録</button>':''}</div>`+
     (rows[tab].length>5?`<div class=flt><input id=qinp placeholder="日付やキーワードで絞り込み..." value="${esc(qFilter)}"><button class="s xs" data-a=clrq id=clrqBtn style="${qFilter?'':'display:none'}">クリア</button></div>`:'')+
@@ -2253,7 +2560,7 @@ document.addEventListener('click',async e=>{
   }
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset,a=d.a;
-  const resetEd=()=>{edit=null;editPhoto=null;editMatches=[];editDrawPhotos=[];trnSyncLoad=false;trnSyncMin='';trnSyncRpe=8};
+  const resetEd=()=>{edit=null;editPhoto=null;editMatches=[];editDrawPhotos=[];trnSyncLoad=false;trnSyncMin='';trnSyncRpe=8;mealScale=1};
   const keepEd=()=>{if(S[tab]){const cur=readForm(false);if(cur)edit=cur}};
   if(d.t&&!a){tab=d.t;resetEd();qFilter='';showLim=50;hideSpotlight=false}
   else if(a=='ptmode'){tab=d.m;resetEd();qFilter='';showLim=50}
@@ -2424,6 +2731,8 @@ document.addEventListener('click',async e=>{
     tab='circles';edit={...c,id:undefined,createdAt:undefined,exc:{},date:targetD,to:null,split:c.id,splitTo:fmt(pd)};
   }
   else if(a=='setmin'){const el=$('[data-k=min]');if(el)el.value=d.n;return}
+  else if(a=='mscale'){mealScale=+d.sc||1;const nm=$('[data-k=name]')?.value||'';const box=$('#mealEstBox');if(box)box.innerHTML=renderMealEstPreview(nm);const est=estimateMealFromName(nm,mealScale);if(est){applyMealEstToInputs(est,true);toast(`量倍率(${mealScale}倍)で再計算しました`)}return}
+  else if(a=='applyest'){const nm=$('[data-k=name]')?.value||'';const est=estimateMealFromName(nm,mealScale);if(!est)return toast('先に料理名を入力してください');applyMealEstToInputs(est,true);toast(`大枠（約${est.kcal}kcal）を入力欄に反映しました`);return}
   else if(a=='rmph'){editPhoto=null;const cur=readForm(false);if(cur)edit=cur;await draw();return}
   else if(a=='spre'){const cur=readForm(false);if(cur)await savePresetFromObj(cur);return}
   else if(a=='rpre'){const r=rows[tab].find(x=>x.id==d.id);if(r)await savePresetFromObj(r);return}
@@ -2467,6 +2776,13 @@ document.addEventListener('input',e=>{
     const m=calcMin(sc.querySelector('[data-k=start]')?.value,sc.querySelector('[data-k=end]')?.value);
     const minEl=sc.querySelector('[data-k=min]');
     if(m!=null&&minEl)minEl.value=m;
+  }else if(tab=='nutrition'&&t.dataset.k=='name'){
+    const box=$('#mealEstBox');
+    if(box)box.innerHTML=renderMealEstPreview(t.value);
+    if(!edit?.id){
+      const est=estimateMealFromName(t.value,mealScale);
+      if(est)applyMealEstToInputs(est,true);
+    }
   }else if(t.id=='qinp'){
     qFilter=t.value;showLim=50;
     const cb=$('#clrqBtn'),la=$('#listArea');
