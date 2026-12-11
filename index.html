@@ -396,13 +396,12 @@ function idxDetail(L,b,n){
 }
 
 function coach(dn){
-  const L=rows.daily[0];
-  const ws=workloadStats(today());
+  const L=rows.daily[0],ws=workloadStats(today());
   if(!L||diff(L.date,today())>2){
     const extra=ws.acwr!=null?`（現在の練習負荷比 ACWR: ${ws.acwr.toFixed(2)}・${ws.acwrLabel}）`:'';
     return{msg:`直近2日以内の体調記録がないため詳細提案は待機中です${extra}。<br><button class=xs data-a=go data-t=daily data-d=${today()}>体調を記録してAI分析を使う</button>`};
   }
-  const th=themes()[new Date().getDay()],b=base(),ws=workloadStats(today()),why=[];
+  const th=themes()[new Date().getDay()],b=base(),why=[];
   let k=0;const f=(c,m,w=1)=>{if(c){k+=w;why.push(m)}};
   f(L.fatigue>=4,'疲労感が高い');
   f(L.sore>=4,'筋肉痛が強い');
@@ -1538,8 +1537,7 @@ function estimateOneItem(raw){
 }
 
 function estimateMealFromName(name,scale=mealScale){
-  const parts=String(name||'').split(/[\s　、,・+＋/＆&と
-]+/).map(x=>x.trim()).filter(Boolean);
+  const parts=String(name||'').split(/[\s\u3000、,・+＋/＆&と\r\n]+/).map(x=>x.trim()).filter(Boolean);
   if(!parts.length)return null;
   let kcal=0,p=0,fat=0,c=0,water=0,cnt=0;
   for(const pt of parts){
