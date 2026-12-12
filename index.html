@@ -545,6 +545,7 @@ async function load(){
   S.training.f.find(x=>x[0]=='theme')[5]=allTh;
   S.circles.f.find(x=>x[0]=='theme')[5]=allTh;
   await seedSupplements();
+  await seedInjuries();
 }
 const getSet=(id,fb)=>{const r=(rows.settings||[]).find(x=>x.id==id);return r&&r.v!==undefined?r.v:fb};
 const setSet=async(id,v)=>{const n=Date.now(),o=(rows.settings||[]).find(x=>x.id==id);await put('settings',{id,v,createdAt:o?.createdAt||n,updatedAt:n})};
@@ -943,6 +944,99 @@ function coachCommentCard(){
   `</div>`;
 }
 
+// ---- Injury / pain management ----
+// Injuries and daily pain logs live in the existing settings store
+// (injuries / injuryLogs), so the IndexedDB structure is unchanged and
+// JSON backup covers them. Seeded once with the user's current injuries.
+async function seedInjuries(){
+  if(getSet('injurySeedV1',false))return;
+  const list=getSet('injuries',[]).slice();
+  const seed=[['左膝','膝蓋靭帯炎'],['右股関節','練習で痛めた']];
+  for(const[part,name]of seed){
+    if(!list.some(x=>x.part==part))list.push({id:uid(),part,name,started:today(),status:'active'});
+  }
+  await setSet('injuries',list);
+  await setSet('injurySeedV1',true);
+  rows.settings=await all('settings');
+}
+const injurySignal=log=>{
+  if(!log||log.pain==null)return null;
+  if(log.pain>=6||log.swell)return{key:'red',label:'赤：回復優先',col:'var(--dg)'};
+  if(log.pain>=3)return{key:'yellow',label:'黄：制限付き',col:'var(--hi)'};
+  return{key:'green',label:'青：通常練習可',col:'var(--ac2)'};
+};
+function injuryAdvice(active,logs){
+  const sigs=active.map(inj=>({inj,sig:injurySignal(logs[inj.id])})).filter(x=>x.sig);
+  if(!sigs.length)return null;
+  const worst=sigs.some(x=>x.sig.key=='red')?'red':sigs.some(x=>x.sig.key=='yellow')?'yellow':'green';
+  const parts=active.map(x=>x.part).join('・');
+  const avoid=[];
+  if(active.some(x=>/膝/.test(x.part)))avoid.push('左足を深く踏み込むネット前の低い球、ジャンプ着地、深いランジ');
+  if(active.some(x=>/股関節/.test(x.part)))avoid.push('フォア奥・フォアサイドへの大股ランジ、体勢を崩した切り返し');
+  if(!avoid.length)avoid.push('痛みが強く出る動き全般');
+  if(worst=='red')return{
+    practice:`${parts}は回復優先です。コート練習は休み、痛みの出ない範囲の軽い補強・ストレッチだけにしましょう。`,
+    avoid:`無理して取らない球：${avoid.join('／')}。`,
+    life:'練習後は冷やして安静に。腫れ・引っかかり・強い痛みが続く場合は整形外科の受診を検討してください。'};
+  if(worst=='yellow')return{
+    practice:`${parts}に配慮して、基礎打ち・ハーフコート中心の制限付き練習がおすすめです。ジャンプ系と深いランジは休止しましょう。`,
+    avoid:`無理して取らない球：${avoid.join('／')}。「1本捨てる」判断を先に決めておきましょう。`,
+    life:'練習後は冷やし、翌朝の痛み・こわばりをチェック。翌日に悪化していたら前日の負荷が過剰です。睡眠とタンパク質で回復を支えましょう。'};
+  return{
+    practice:`${parts}は落ち着いています。通常練習で大丈夫ですが、負荷は段階的に上げましょう。`,
+    avoid:`念のため、痛みが再燃する動き（${avoid.join('／')}）は様子を見ながら戻してください。`,
+    life:'ウォームアップと練習後のケアを続け、翌朝の痛みが2以下なら次の段階へ進めます。'};
+}
+function injuryCareCard(){
+  const t=today();
+  const injuries=getSet('injuries',[]);
+  const active=injuries.filter(x=>x.status!='done');
+  const allLogs=getSet('injuryLogs',[]);
+  const todayLogs={};
+  allLogs.filter(l=>l.date==t).forEach(l=>todayLogs[l.injuryId]=l);
+  const adv=injuryAdvice(active,todayLogs);
+  const rowsHtml=active.map(inj=>{
+    const log=todayLogs[inj.id],sig=injurySignal(log);
+    const trend=allLogs.filter(l=>l.injuryId==inj.id&&diff(l.date,t)<7&&l.pain!=null)
+      .sort((a,b)=>a.date.localeCompare(b.date));
+    const prev=trend.filter(l=>l.date<t).slice(-1)[0];
+    const worse=log&&prev&&log.pain>prev.pain;
+    return `<div style="margin-top:8px;border-top:1px solid var(--bd);padding-top:8px">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <b>${esc(inj.part)}</b><span class=mu>${esc(inj.name||'')}</span>
+        ${sig?`<span class=badge style="border-color:${sig.col};color:${sig.col};font-weight:700">${sig.label}</span>`:'<span class=badge>今日の痛み未記録</span>'}
+        ${worse?'<span class=badge loss>前回より悪化</span>':''}
+        <button type=button class="s xs" data-a=injdone data-id="${esc(inj.id)}">回復済みにする</button>
+      </div>
+      <div class=mu style="margin:4px 0">今日の痛み（0〜10）${trend.length?`｜直近7日：${trend.map(l=>`${l.date.slice(5)}:${l.pain}`).join(' → ')}`:''}</div>
+      <div style="display:flex;gap:3px;flex-wrap:wrap">${Array.from({length:11},(_,n)=>
+        `<button type=button class="xs${log&&log.pain==n?'':' s'}" data-a=injpain data-id="${esc(inj.id)}" data-n=${n}>${n}</button>`).join('')}
+        <button type=button class="xs${log&&log.stiff?'':' s'}" data-a=injflag data-id="${esc(inj.id)}" data-k=stiff>朝のこわばり${log&&log.stiff?' ✓':''}</button>
+        <button type=button class="xs${log&&log.swell?'':' s'}" data-a=injflag data-id="${esc(inj.id)}" data-k=swell>腫れ${log&&log.swell?' ✓':''}</button>
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class=card>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+      <div class=mu>怪我・痛み管理</div>
+      <button type=button class="s xs" data-a=injadd>＋部位を追加</button>
+    </div>
+    ${active.length?rowsHtml:'<div class=mu style="margin-top:6px">現在管理中の怪我はありません。痛みが出たら「＋部位を追加」から登録できます。</div>'}
+    ${adv?`<div style="margin-top:8px"><b>今日のおすすめ</b><div>${adv.practice}</div><div>${adv.avoid}</div><div>${adv.life}</div></div>`
+      :active.length?'<div class=mu style="margin-top:6px">今日の痛みを記録すると、おすすめ練習・取らない球・過ごし方を表示します。</div>':''}
+    <div class=mu style="margin-top:6px">医療的な診断ではありません。強い痛み・腫れ・引っかかりが続く場合は整形外科や理学療法士に相談してください。</div>
+  </div>`;
+}
+async function saveInjuryLog(id,patch){
+  const t=today();
+  const logs=getSet('injuryLogs',[]).slice();
+  const i=logs.findIndex(l=>l.date==t&&l.injuryId==id);
+  if(i>=0)logs[i]={...logs[i],...patch};
+  else logs.push({date:t,injuryId:id,...patch});
+  await setSet('injuryLogs',logs);
+  await draw();
+}
+
 function homeCheckCard(t){
   const dg=dayDigest(t);
   const sPresets=getSet('presets_supplements',[]);
@@ -982,6 +1076,7 @@ function home(){
   return `<h2><span style="display:inline-flex;align-items:center;gap:6px">${bunTag('peek',44,'おもちうさぎ')}<span>RALLY</span></span><span class=mu style="font-weight:400">${t}（${'日月火水木金土'[new Date().getDay()]}）</span></h2>`+
   bodyBatteryCard()+
   coachCommentCard()+
+  injuryCareCard()+
   backupBanner()+
   `<div class=card>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
@@ -3776,6 +3871,23 @@ document.addEventListener('click',async e=>{
   else if(a=='mpre'){openPresetManagerModal();return}
   else if(a=='qpreall'){await quickLogAllSupplements(d.d);return}
   else if(a=='qprecat'){await quickLogAllSupplements(d.d,d.cat);return}
+  else if(a=='injpain'){await saveInjuryLog(d.id,{pain:+d.n});return}
+  else if(a=='injflag'){
+    const cur=getSet('injuryLogs',[]).find(l=>l.date==today()&&l.injuryId==d.id);
+    await saveInjuryLog(d.id,{[d.k]:!(cur&&cur[d.k])});return;
+  }
+  else if(a=='injadd'){
+    const part=await dlg('痛む部位を入力してください（例：左膝、右肩）','');
+    if(!part||!part.trim())return;
+    const name=await dlg('状態・診断名があれば入力してください（空欄可）','');
+    const list=getSet('injuries',[]).slice();
+    list.push({id:uid(),part:part.trim(),name:(name||'').trim(),started:today(),status:'active'});
+    await setSet('injuries',list);await draw();return;
+  }
+  else if(a=='injdone'){
+    const list=getSet('injuries',[]).map(x=>x.id==d.id?{...x,status:'done',doneAt:today()}:x);
+    await setSet('injuries',list);toast('回復済みにしました');await draw();return;
+  }
   else if(a=='apre'){
     const p=getPresets().find(x=>x.id==d.id);if(!p)return;
     const baseE=readForm(false)||edit||pre(S[tab]);
