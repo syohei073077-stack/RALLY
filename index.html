@@ -406,7 +406,7 @@ const PTS_QUICK_15=['15-8','15-10','15-11','15-12','15-13','15-14','14-15','13-1
 const PTS_QUICK_21=['21-15','21-17','21-18','21-19','19-21','18-21','17-21','15-21','21-15, 21-18','21-18, 19-21, 21-16','17-21, 18-21'];
 
 const S={
-  daily:{f:[D,N('sleepH','睡眠時間h',2,12,.5),G('sleepQ','睡眠満足度'),B('fatigue','疲労度'),B('sore','筋肉痛'),G('mot','モチベーション'),G('light','身体の軽さ'),NI('rhr','安静時心拍bpm',30,150),N('wt','体重kg',30,150),TA('memo','メモ')]},
+  daily:{f:[D,G('sleepQ','睡眠満足度'),B('fatigue','疲労度'),B('sore','筋肉痛'),G('mot','モチベーション'),G('light','身体の軽さ'),N('wt','体重kg',30,150),TA('memo','メモ')]},
   training:{f:[D,O('kind','種類',KINDS),O('stat','状況',['予定','実施','中止']),T('circle','サークル名'),T('place','場所'),TM('start','開始'),TM('end','終了'),O('theme','テーマ',THEMES),NI('min','練習時間分',0,600),N('rpe','練習強度',1,10,1,'r'),G('foot','フットワーク'),G('smash','スマッシュ'),G('recv','レシーブ'),G('focus','集中力'),G('late','後半パフォーマンス'),G('sat','満足度'),B('tfat','練習後の疲労度'),TA('memo','メモ')]},
   nutrition:{f:[D,TM('time','時刻'),T('name','食事名'),NI('kcal','kcal',0,5000),N('p','タンパク質g',0,300),N('fat','脂質g',0,300),N('c','炭水化物g',0,800),NI('water','水分ml',0,5000),G('full','満腹感'),G('gut','胃腸の調子'),TA('memo','メモ')]},
   supplements:{f:[D,T('name','商品名'),T('maker','メーカー'),T('dose','摂取量'),O('timing','タイミング',['朝食後','運動前','運動中','運動後','夕食後','就寝前','その他']),T('ingr','成分'),T('amt','含有量'),T('purpose','目的'),O('taken','摂取',['した','忘れた'])]},
@@ -494,11 +494,8 @@ function renderDailyFormInner(e){
     ${renderDailyEmojiSlider('fatigue',e.fatigue)}
     ${renderDailyEmojiSlider('sore',e.sore)}
     ${renderDailyEmojiSlider('sleepQ',e.sleepQ)}
-    ${numField('sleepH','睡眠時間 (h)（2〜12）',2,12,.5,false,slpQuick)}
-    <div class=g style="margin-bottom:0">
-      ${numField('rhr','安静時心拍 (bpm)',30,150,1,true)}
-      ${numField('wt','体重 (kg)',30,150,.1,false)}
-    </div>
+    <div class=mu>睡眠時間と心拍はヘルスケアから自動で取り込まれます</div>
+    ${numField('wt','体重 (kg)',30,150,.1,false)}
     <label style="background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:8px 10px">
       <span style="font-size:12.5px;font-weight:700;color:var(--fg)">メモ</span>
       <textarea data-k=memo rows=3 placeholder="今日の体調や気づき">${esc(e.memo??'')}</textarea>
@@ -535,6 +532,7 @@ async function restore(j){
 let tab='home',edit=null,editPhoto=null,editMatches=[],editDrawPhotos=[];
 let per=30,rows={},mo=today().slice(0,7),selD=today(),qFilter='',showLim=50;
 let homeCalOpen=true,subCalOpen=false,goalTreeMode=true,hideSpotlight=false;
+let homeCheckOpen=false,homeCoachOpen=false;
 let cxKey='daily:sleepH',cyKey='training:late',cLag=0;
 let XP=[],CP=[],tcxAutoRpe=true,csvOverwrite=false;
 
@@ -965,9 +963,17 @@ function coachCommentCard(){
   if(bb&&bb.now<30)adv.push('ボディーバッテリーが低めです。今日は軽めの調整と早めの就寝を優先しましょう。');
   if(adv.length)lines.push(['アドバイス',adv.slice(0,2).join('')]);
 
-  if(!lines.length)return `<div class=card><div class=mu>コーチコメント</div><div class=mu>練習の評価やメモを記録すると、今日・今週の総括とアドバイスをここに表示します。</div></div>`;
-  return `<div class=card><div class=mu>コーチコメント</div>`+
-    lines.map(([h,txt])=>`<div style="margin-top:6px"><b>${h}</b><div>${txt}</div></div>`).join('')+
+  // Merge the former AI-coach proposal detail (basis, target RPE/time, adopt).
+  const T=rows.tournaments.filter(x=>x.date>=t).sort((a,b)=>a.date.localeCompare(b.date))[0];
+  const c=coach(T?diff(t,T.date):null);
+  const detail=c.msg?c.msg:`<b>${esc(c.theme)}</b> ${c.rpe!=null?`目標RPE ${c.rpe}・${c.min}分`:'完全休養・アクティブレスト'}<ul>${c.why.map(w=>`<li>${esc(w)}</li>`).join('')||'<li>目立った不調や過負荷は記録されていません</li>'}</ul><button data-a=adopt data-v="${esc(JSON.stringify({date:t,kind:c.rpe==null?'休養日':'通常練習',stat:'予定',theme:c.theme,rpe:c.rpe,min:c.min}))}">採用して練習記録へ</button>`;
+  lines.push(['提案の根拠',detail]);
+  return `<div class=card>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+      <b>AIコーチ提案</b>
+      <button type=button class="s xs" data-a=togcoach>${homeCoachOpen?'閉じる':'詳細を見る'}</button>
+    </div>`+
+    (homeCoachOpen?lines.map(([h,txt])=>`<div style="margin-top:6px"><b>${h}</b><div>${txt}</div></div>`).join(''):'')+
   `</div>`;
 }
 
@@ -1161,8 +1167,8 @@ function homeCheckCard(t){
   const doneCnt=(dg.dRec?1:0)+(dg.trnDone.length||dg.trns.length?1:0)+(dg.nRecs.length?1:0)+(dg.sRecs.length?1:0);
 
   return `<div class=card>
-    <h3><span>今日の記録チェック</span><span class="badge ${doneCnt==4?'ok':''}">${doneCnt} / 4 カテゴリ記録済</span></h3>
-    <div class=chk-list>
+    <h3><span>今日の記録チェック</span><span class="badge ${doneCnt==4?'ok':''}">${doneCnt} / 4 カテゴリ記録済</span><button type=button class="s xs" data-a=togcheck>${homeCheckOpen?'閉じる':'詳細を見る'}</button></h3>
+    ${homeCheckOpen?`<div class=chk-list>
       <div class=chk-item>
         <div class=chk-head><b>体調</b><span class="badge ${dg.dRec?'ok':'pend'}">${dg.dRec?'✓ 記録済':'未記録'}</span></div>
         <div class=mu>${dg.dRec?[dg.dRec.sleepH!=null?`睡眠${dg.dRec.sleepH}h`:'',dg.dRec.fatigue!=null?`疲労${dg.dRec.fatigue}`:'',dg.dRec.rhr!=null?`心拍${dg.dRec.rhr}bpm`:''].filter(Boolean).join('・')||'記録あり':'起床時の睡眠・疲労・心拍を記録'}</div>
@@ -1171,7 +1177,7 @@ function homeCheckCard(t){
       <div class=chk-item>
         <div class=chk-head><b>練習・大会</b><span class="badge ${dg.trnDone.length||dg.trns.length?'ok':'pend'}">${dg.trnDone.length||dg.trns.length?`✓ ${dg.trnDone.length+dg.trns.length}件`:(unrecCircle||dg.trnPlan.length?'予定あり':'未記録')}</span></div>
         <div class=mu>${dg.trnDone.length?`計${dg.totMin}分 ／ 負荷 ${dg.totLoad} AU`:unrecCircle?`定期：${esc(unrecCircle.name)}`:dg.trns.length?`大会：${esc(dg.trns[0].name)}`:dg.trnPlan.length?'予定メニューあり':'今日の練習または休養を記録'}</div>
-        <div>${unrecCircle?`<button class=xs data-a=rec data-id="${esc(unrecCircle.id)}" data-d=${t}>定期実績を記録</button>`:''}<button class="${unrecCircle?'s ':''}xs" data-a=go data-t=training data-d=${t}>${dg.trnDone.length?'追加・確認':'記録する'}</button></div>
+        <div>${unrecCircle?`<button class=xs data-a=rec data-id="${esc(unrecCircle.id)}" data-d=${t}>定期実績を記録</button>`:''}<button class="${unrecCircle?'s ':''}xs" data-a=go data-t=training data-d=${t}>${dg.trnDone.length?'追加・確認':'記録する'}</button>${dg.trnDone.length?'':`<button class="s xs" data-a=restday data-d=${t}>今日は練習なし（休養）</button>`}</div>
       </div>
       <div class=chk-item>
         <div class=chk-head><b>食事・水分</b><span class="badge ${dg.nRecs.length?'ok':'pend'}">${dg.nRecs.length?`✓ ${dg.nRecs.length}食`:'未記録'}</span></div>
@@ -1183,16 +1189,28 @@ function homeCheckCard(t){
         <div class=mu>${dg.sRecs.length?`摂取 ${dg.takenCnt}件${dg.forgotCnt?`（忘れ${dg.forgotCnt}件）`:''}`:(sPresets.length?`定番サプリ ${sPresets.length}種 登録済`:'サプリ・プロテインを記録')}</div>
         <div>${unloggedSupp.length?suppCatButtons(unloggedSupp,` data-d=${t}`)+`<button class="s xs" data-a=qpreall data-d=${t}>全部まとめて記録(${unloggedSupp.length})</button>`:''}<button class="${unloggedSupp.length||dg.sRecs.length?'s ':''}xs" data-a=go data-t=supplements data-d=${t}>${dg.sRecs.length?'確認・追加':'記録する'}</button></div>
       </div>
-    </div>
+    </div>`:''}
   </div>`;
 }
 
+function todayPlanCard(t){
+  const evs=dayEventsForCal(t,false).filter(ev=>['custom','trn','circle','done_c','trn_log'].includes(ev.kind));
+  return `<div class=card><b>今日の予定</b>`+
+    (evs.length?evs.map(ev=>`<div style="margin-top:4px"><span style="color:${ev.col}">●</span> ${esc(ev.title)}${ev.sub?` <span class=mu>${esc(ev.sub)}</span>`:''}</div>`).join('')
+      :'<div class=mu style="margin-top:4px">今日の予定はありません</div>')+
+  `</div>`;
+}
+
 function home(){
-  const t=today(),T=rows.tournaments.filter(x=>x.date>=t).sort((a,b)=>a.date.localeCompare(b.date))[0],dn=T?diff(t,T.date):null,c=coach(dn),L=rows.daily[0],n=new Set(rows.daily.map(r=>r.date)).size,det=idxDetail(L,base(),n),ws=workloadStats(t);
+  const t=today(),T=rows.tournaments.filter(x=>x.date>=t).sort((a,b)=>a.date.localeCompare(b.date))[0],dn=T?diff(t,T.date):null;
   return `<h2><span style="display:inline-flex;align-items:center;gap:6px">${bunTag('peek',44,'おもちうさぎ')}<span>RALLY</span></span><span class=mu style="font-weight:400">${t}（${'日月火水木金土'[new Date().getDay()]}）</span></h2>`+
   bodyBatteryCard()+
+  todayPlanCard(t)+
+  homeCheckCard(t)+
   coachCommentCard()+
   backupBanner()+
+  `<div class=card><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><div><div class=mu>次の大会 ${T&&getSet('showBunny',true)?`<span class=cheer-chip style="margin-left:4px">${bunTag('peek',18,'うさぎ')} がんばれ！</span>`:''}</div>${T?`<b>${esc(T.name)}</b>${T.event?`（${esc(T.event)}）`:''} まであと <b>${dn}</b> 日<br><span class=mu>期分け：${phase(dn)}</span>`:'大会が未登録です'}</div><div>${T?`<button class="s xs" data-a=gotrn data-d=${T.date}>詳細を見る</button>`:`<button class="s xs" data-a=go data-t=tournaments>大会を登録</button>`}</div></div></div>`+
+  (homeCalOpen?cal(true):`<div class=card style="display:flex;justify-content:space-between;align-items:center"><b>📅 統合カレンダー</b><button class="s xs" data-a=toghcal>カレンダーを開く</button></div>`)+
   `<div class=card>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
       <div><div class=mu>今日の曜日テーマ（${'日月火水木金土'[new Date().getDay()]}曜）</div><b>${esc(themes()[new Date().getDay()])}</b></div>
@@ -1200,17 +1218,6 @@ function home(){
     </div>
     ${weeklyStripHTML()}
   </div>`+
-  homeCheckCard(t)+
-  `<div class=card><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><div><div class=mu>次の大会 ${T&&getSet('showBunny',true)?`<span class=cheer-chip style="margin-left:4px">${bunTag('peek',18,'うさぎ')} がんばれ！</span>`:''}</div>${T?`<b>${esc(T.name)}</b>${T.event?`（${esc(T.event)}）`:''} まであと <b>${dn}</b> 日<br><span class=mu>期分け：${phase(dn)}</span>`:'大会が未登録です'}</div><div>${T?`<button class="s xs" data-a=gotrn data-d=${T.date}>詳細を見る</button>`:`<button class="s xs" data-a=go data-t=tournaments>大会を登録</button>`}</div></div></div>
-  <div class=card><div class=mu>推定コンディション指数（体調＋練習負荷sRPE/ACWR反映・独自推定）</div><div class=big>${det.score==null?'データ不足':det.score}</div>
-  <div class=mu>${det.score==null?`体調記録7日分以上・3項目以上が必要です（現在 ${n}/7日分）`:`最新体調 ${L.date} ｜ 体調素点 ${det.bodyIdx} ${det.adj?(det.adj>0?`+${det.adj}`:det.adj):'±0'}${det.reasons.length?`（${det.reasons.join('・')}）`:''}`}</div>
-  <div class=kpis>
-    <div class=kpi><span class=mu>直近7日負荷 (sRPE)</span><b>${ws.sum7} AU</b></div>
-    <div class=kpi><span class=mu>負荷比 (ACWR)</span><b>${ws.acwr!=null?ws.acwr.toFixed(2):'-'}</b><span class=mu>${ws.acwrLabel}</span></div>
-    <div class=kpi><span class=mu>連続練習 / 前日負荷</span><b>${ws.streak}日 / ${ws.prevLoad}AU</b></div>
-  </div></div>
-  <div class=card><div class=bun-head style="margin-bottom:4px"><div class=mu>🤖 AIコーチの提案（体調・負荷・大会期分けから自動分析）</div>${bunTag('cheer',46,'応援うさぎ')}</div>${c.msg||`<b>${esc(c.theme)}</b> ${c.rpe!=null?`目標RPE ${c.rpe}・${c.min}分`:'完全休養・アクティブレスト'}<ul>${c.why.map(w=>`<li>${esc(w)}</li>`).join('')||'<li>目立った不調や過負荷は記録されていません</li>'}</ul><button data-a=adopt data-v="${esc(JSON.stringify({date:t,kind:c.rpe==null?'休養日':'通常練習',stat:'予定',theme:c.theme,rpe:c.rpe,min:c.min}))}">採用して練習記録へ</button>`}</div>`+
-  (homeCalOpen?cal(true):`<div class=card style="display:flex;justify-content:space-between;align-items:center"><b>📅 統合カレンダー</b><button class="s xs" data-a=toghcal>カレンダーを開く</button></div>`)+
   bunFooter('今日も自分のペースでファイト！');
 }
 
@@ -3832,6 +3839,15 @@ document.addEventListener('click',async e=>{
   else if(a=='theme'){const th=themes().slice(),i=new Date().getDay(),v=await dlg('今日のテーマ',th[i],allThemeOptions());if(!v)return;th[i]=v;await setSet('theme',th)}
   else if(a=='wtheme'){openWeeklyThemesModal();return}
   else if(a=='toghcal'){homeCalOpen=!homeCalOpen}
+  else if(a=='togcheck'){homeCheckOpen=!homeCheckOpen}
+  else if(a=='togcoach'){homeCoachOpen=!homeCoachOpen}
+  else if(a=='restday'){
+    if(!rows.training.some(r=>r.date==d.d&&r.stat!='予定'&&r.stat!='中止')){
+      await put('training',{id:uid(),date:d.d,kind:'休養日',stat:'実施',updatedAt:Date.now()});
+      rows.training=await all('training');
+      toast('今日は休養日として記録しました');
+    }
+  }
   else if(a=='togcal'){keepEd();subCalOpen=!subCalOpen}
   else if(a=='calmode'){keepEd();await setSet('calAllCats',!getSet('calAllCats',false))}
   else if(a=='calhol'){keepEd();await setSet('calShowHol',!getSet('calShowHol',true))}
