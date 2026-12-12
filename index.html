@@ -413,7 +413,7 @@ const PTS_QUICK_21=['21-15','21-17','21-18','21-19','19-21','18-21','17-21','15-
 
 const S={
   daily:{f:[D,G('sleepQ','睡眠満足度'),B('fatigue','疲労度'),B('sore','筋肉痛'),G('mot','モチベーション'),G('light','身体の軽さ'),N('wt','体重kg',30,150),TA('memo','メモ')]},
-  training:{f:[D,O('kind','種類',KINDS),O('stat','状況',['予定','実施','中止']),T('circle','サークル名'),T('place','場所'),TM('start','開始'),TM('end','終了'),O('theme','テーマ',THEMES),NI('min','練習時間分',0,600),N('rpe','練習強度',1,10,1,'r'),G('foot','フットワーク'),G('smash','スマッシュ'),G('pin','ピン'),G('serve','サーブ'),G('serveRecv','サーブレシーブ'),G('clear','クリア'),G('drive','ドライブ'),G('smashRecv','スマッシュレシーブ'),G('driveRecv','ドライブレシーブ'),G('cut','カット'),G('recv','レシーブ'),G('focus','集中力'),G('late','後半パフォーマンス'),G('sat','満足度'),B('tfat','練習後の疲労度'),TA('memo','メモ')]},
+  training:{f:[D,O('kind','種類',KINDS),O('stat','状況',['予定','実施','中止']),T('circle','サークル名'),T('place','場所'),TM('start','開始'),TM('end','終了'),O('theme','テーマ',THEMES),NI('min','練習時間分',0,600),N('rpe','練習強度',1,10,1,'r'),G('foot','フットワーク'),G('smash','スマッシュ'),G('pin','ピン'),G('serve','サーブ'),G('serveRecv','サーブレシーブ'),G('clear','クリア'),G('drive','ドライブ'),G('smashRecv','スマッシュレシーブ'),G('driveRecv','ドライブレシーブ'),G('cut','カット'),G('recv','レシーブ'),G('focus','集中力'),G('late','後半パフォーマンス'),G('sat','満足度'),B('tfat','練習後の疲労度'),T('video','動画リンク'),TA('memo','メモ')]},
   nutrition:{f:[D,TM('time','時刻'),T('name','食事名'),NI('kcal','kcal',0,5000),N('p','タンパク質g',0,300),N('fat','脂質g',0,300),N('c','炭水化物g',0,800),NI('water','水分ml',0,5000),G('full','満腹感'),G('gut','胃腸の調子'),TA('memo','メモ')]},
   supplements:{f:[D,T('name','商品名'),T('maker','メーカー'),T('dose','摂取量'),O('timing','タイミング',['朝食後','運動前','運動中','運動後','夕食後','就寝前','その他']),T('ingr','成分'),T('amt','含有量'),T('purpose','目的'),O('taken','摂取',['した','忘れた'])]},
   goals:{f:[D,O('level','階層',GOAL_LV),T('title','目標'),NI('pct','達成率%',0,100)]},
@@ -990,6 +990,7 @@ function tournamentPlanCard(T){
     <div class=mu style="margin-top:4px">${T.date}｜期分け：${phase(left)}</div>
     ${sf&&sf.strong&&sf.strong.avg>=4?`<div style="margin-top:6px">${shotGuideHtml(sf.strong,'strong')}</div>`:''}
     ${days}${left>14?'<div class=mu style="margin-top:6px">※日ごとの詳細は大会14日前から表示します</div>':''}
+    ${tournamentChecklistHtml(T)}
     <div style="display:flex;justify-content:flex-end;margin-top:6px">${bunTag('trophy',52,'トロフィーうさぎ')}</div>
   </div>`;
 }
@@ -1100,8 +1101,10 @@ function coachMindset(){
     else if(bb&&bb.now>=70)msgs.push(`睡眠もボディーバッテリー（${bb.now}）も良好です。今日は攻めの日です。スマッシュの本数を増やし、後半まで強度を保つ意識でいきましょう。`);
     else msgs.push('コンディションはまずまずです。テーマを1つ決めて、ラリーの組み立てを意識して練習しましょう。');
   }
+  const wkLoss=lossSummary(7);
+  if(wkLoss.top&&wkLoss.top[1]>=3)msgs.push(`直近7日の失点トップは「${wkLoss.top[0]}」${wkLoss.top[1]}件。${LOSS_TIPS[wkLoss.top[0]]||''}`);
   msgs.push(shotAdviceLine());
-  return msgs.slice(0,3).join('');
+  return msgs.slice(0,4).join('');
 }
 
 function coachCommentCard(){
@@ -1358,6 +1361,7 @@ function injuryView(){
   </div>
   <div class=card><b>今週の状況（直近7日）</b>${active.length?painChart(active,allLogs,7):'<div class=mu>記録がありません。</div>'}</div>
   <div class=card><b>今月の状況（直近30日）</b>${active.length?painChart(active,allLogs,30):'<div class=mu>記録がありません。</div>'}</div>
+  ${careCardHtml(rp)}
   <div class=card><div class=mu>医療的な診断ではありません。強い痛み・腫れ・引っかかりが続く場合は整形外科や理学療法士に相談してください。</div></div>`;
 }
 async function saveInjuryLog(id,patch){
@@ -1381,6 +1385,80 @@ function dailyInlineForm(t,rec){
     <div style="display:flex;align-items:center;gap:4px;margin-top:4px"><span style="min-width:92px">体重kg</span><input type=number step=any inputmode=decimal min=30 max=150 data-dailywt value="${esc(r.wt??'')}" style="width:90px"></div>
     <div style="margin-top:4px"><textarea data-dailymemo rows=2 placeholder="メモ" style="width:100%">${esc(r.memo??'')}</textarea></div>
     <div class=mu>絵文字タップ・入力で自動保存されます（睡眠時間・心拍はヘルスケアから自動）</div>
+  </div>`;
+}
+
+
+// --- Extra features: point loss, care check, tournament checklist, opponents, weekly review, supplement stock ---
+const LOSS_TYPES=['ピンのアウト','プッシュのミス','サーブミス','サーブレシーブミス','スマッシュレシーブミス','クリアのアウト','ドライブのミス','その他'];
+const LOSS_TIPS={'ピンのアウト':'ピンは振らずに置く。シャトルを上で触れる1歩目を早く','プッシュのミス':'プッシュは面をぶらさず当てるだけ。力みを抜く','サーブミス':'サーブは低く短く、入れる精度を優先','サーブレシーブミス':'レシーブは前に落とすかプッシュで攻める形を決め打ち','スマッシュレシーブミス':'ラケットを前に置いてブロックとドライブ返球を使い分ける','クリアのアウト':'クリアは高さで奥まで。力より打点の高さ','ドライブのミス':'ドライブは身体の前でコンパクトに','その他':'ミスの場面をメモに残して次回意識する'};
+function lossSummary(days=7){
+  const t=today(),logs=getSet('pointLoss',[]).filter(l=>diff(l.date,t)<days);
+  const cnt={};logs.forEach(l=>cnt[l.type]=(cnt[l.type]||0)+1);
+  const sorted=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);
+  return{total:logs.length,sorted,top:sorted[0]||null};
+}
+function pointLossHtml(t){
+  const todayLogs=getSet('pointLoss',[]).filter(l=>l.date==t);
+  const cnt={};todayLogs.forEach(l=>cnt[l.type]=(cnt[l.type]||0)+1);
+  const wk=lossSummary(7);
+  return `<div class=chk-item>
+    <div class=chk-head><b>失点パターン</b><span class=badge>今日 ${todayLogs.length}件</span></div>
+    <div class=mu>ゲーム練習・試合の失点をタップで数えます</div>
+    <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${LOSS_TYPES.map(x=>`<button type=button class="s xs" data-a=lossadd data-k="${x}">${x}${cnt[x]?` ${cnt[x]}`:''}</button>`).join('')}
+    ${todayLogs.length?'<button type=button class="s xs" data-a=lossundo>1つ戻す</button>':''}</div>
+    ${wk.top?`<div class=mu style="margin-top:4px">直近7日：${wk.sorted.map(([k,v])=>`${k} ${v}`).join('／')}</div>`:''}
+  </div>`;
+}
+const CARE_PRE=['動的ストレッチ（股関節・肩甲骨）','膝まわりのウォームアップ（軽いスクワット）','フットワーク素振り（浅め）','サーブ・基礎打ちで身体を起こす'];
+const CARE_POST=['静的ストレッチ（股関節・ふくらはぎ）','左膝アイシング','右股関節アイシング','水分・プロテイン補給'];
+function careCardHtml(phase){
+  const t=today(),checks=getSet('careChecks',{})[t]||{};
+  const pre=phase&&phase.phase<=2?[...CARE_PRE,'痛みチェック（6以上なら中止）']:CARE_PRE;
+  const row=(group,items)=>items.map((x,i)=>{const k=group+i;return `<div><button type=button class="${checks[k]?'':'s '}xs" data-a=caretog data-k=${k}>${checks[k]?'✓ ':''}${x}</button></div>`}).join('');
+  return `<div class=card><b>ウォームアップ／ケアチェック</b>
+    <div class=mu style="margin-top:2px">練習前</div>${row('pre',pre)}
+    <div class=mu style="margin-top:6px">練習後</div>${row('post',CARE_POST)}
+  </div>`;
+}
+const TRN_ITEMS=['ラケット（予備含む）','シューズ','着替え・タオル','シャトル','補給（ゼリー・バナナ）','スポーツドリンク','サプリ一式','アイシング用品','前日：洗濯と荷造りを済ませる','当日：8:30起床・朝食をしっかり','当日：会場入りは開始1時間前'];
+function tournamentChecklistHtml(T){
+  const checks=(getSet('trnChecks',{})[T.id])||{};
+  return `<div class=plan-sec><div class=plan-sec-h>${bunTag('check',30,'チェックうさぎ')}<span>持ち物・行動リスト</span></div>
+  <div class=plan-sec-b>${TRN_ITEMS.map((x,i)=>`<div><button type=button class="${checks[i]?'':'s '}xs" data-a=trnchk data-id="${esc(T.id)}" data-n=${i}>${checks[i]?'✓ ':''}${x}</button></div>`).join('')}</div></div>`;
+}
+function opponentCardHtml(){
+  const list=getSet('opponents',[]);
+  return `<div class=card><b>対戦相手メモ</b>
+    ${list.length?list.map((o,i)=>`<div style="margin-top:6px;border-top:1px solid var(--bd);padding-top:6px"><b>${esc(o.name)}</b><div class=mu>${esc(o.memo)}</div><button type=button class="s xs" data-a=oppdel data-n=${i}>削除</button></div>`).join(''):'<div class=mu style="margin-top:4px">まだメモがありません</div>'}
+    <div style="margin-top:8px"><button type=button class=xs data-a=oppadd>相手メモを追加</button></div>
+  </div>`;
+}
+function weeklyReviewHtml(){
+  const t=today();
+  const trn=rows.training.filter(r=>diff(r.date,t)<7&&r.stat!='予定'&&r.stat!='中止'&&r.kind!='休養日');
+  const load=trn.reduce((a,r)=>a+(r.min&&r.rpe?r.min*r.rpe:0),0);
+  const sleeps=rows.daily.filter(r=>diff(r.date,t)<7&&r.sleepH!=null).map(r=>r.sleepH);
+  const pains=getSet('injuryLogs',[]).filter(l=>diff(l.date,t)<7&&l.pain!=null);
+  const wk=lossSummary(7);
+  const sf=shotFocus();
+  return `<div class=card><b>週間レビュー（直近7日）</b>
+    <div style="margin-top:4px">練習 ${trn.length}回／負荷 ${load} AU</div>
+    <div>平均睡眠 ${sleeps.length?(sleeps.reduce((a,b)=>a+b,0)/sleeps.length).toFixed(1)+'時間':'データなし'}</div>
+    <div>痛み記録 ${pains.length}件${pains.length?`（最大${Math.max(...pains.map(l=>l.pain))}）`:''}</div>
+    <div>失点トップ ${wk.top?`${wk.top[0]} ${wk.top[1]}件`:'記録なし'}</div>
+    ${sf?`<div>弱いショット ${sf.weak[0].label}（平均${sf.weak[0].avg.toFixed(1)}）／武器 ${sf.strong.label}（平均${sf.strong.avg.toFixed(1)}）</div>`:''}
+  </div>`;
+}
+function suppStockHtml(){
+  const stock=getSet('suppStock',{});
+  const presets=getSet('presets_supplements',[]);
+  if(!presets.length)return '';
+  return `<div class=card><b>サプリ残量</b><div class=mu>残り日数を入力すると、記録のたびに減ります。7日分を切ると警告します。</div>
+  ${presets.map(pr=>{const name=pr.fields?.name||pr.label;const v=stock[name];
+    return `<div style="display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap"><span style="min-width:150px">${esc(name)}</span>
+    <input type=number min=0 step=1 inputmode=numeric data-stock="${esc(name)}" value="${v??''}" style="width:70px"><span class=mu>日分</span>
+    ${v!=null&&v<=7?'<span class=badge loss>そろそろ注文</span>':''}</div>`}).join('')}
   </div>`;
 }
 
@@ -1415,6 +1493,7 @@ function homeCheckCard(t){
         <div class=mu>${dg.sRecs.length?`摂取 ${dg.takenCnt}件${dg.forgotCnt?`（忘れ${dg.forgotCnt}件）`:''}`:(sPresets.length?`定番サプリ ${sPresets.length}種 登録済`:'サプリ・プロテインを記録')}</div>
         <div>${unloggedSupp.length?suppCatButtons(unloggedSupp,` data-d=${t}`)+`<button class="s xs" data-a=qpreall data-d=${t}>全部まとめて記録(${unloggedSupp.length})</button>`:''}<button class="${unloggedSupp.length||dg.sRecs.length?'s ':''}xs" data-a=go data-t=supplements data-d=${t}>${dg.sRecs.length?'確認・追加':'記録する'}</button></div>
       </div>
+      ${pointLossHtml(t)}
     </div>`:''}
   </div>`;
 }
@@ -2963,7 +3042,7 @@ function ptView(){
       <button type=button class="${tab=='tournaments'?'':'s'}" data-a=ptmode data-m=tournaments>🏆 大会記録・一覧 (${rows.tournaments.length})</button>
     </div>`+
     (tab=='tournaments'?rows.tournaments.filter(x=>x.date>=today()).sort((a,b)=>a.date.localeCompare(b.date))
-      .map(T=>`<div class=card>${tournamentPlanCard(T)}</div>`).join(''):'')+
+      .map(T=>`<div class=card>${tournamentPlanCard(T)}</div>`).join('')+opponentCardHtml():'')+
     crud(true);
 }
 
@@ -2979,6 +3058,7 @@ function crud(hideHead=false){
     </h2>`)+
     (canSubCal&&subCalOpen?cal(false):'')+
     (tab=='nutrition'?`<div id=nutriSumArea>${nutriSummaryHTML(e.date)}</div>`:'')+
+    (tab=='supplements'?suppStockHtml():'')+
     tournamentStatsCard()+
     presetBar()+
     `<div class=card>${tab=='daily'?renderDailyFormInner(e):`<div class=g>${s.f.map(f=>`<label class="${f[2]=='ta'||(tab=='training'&&f[0]=='min')||(tab=='nutrition'&&f[0]=='name')?'full':''}">${f[1]}${f[2]=='n'?`（${f[3]}〜${f[4]}）`:''}${inp(f,e[f[0]])}${minQuickField(f)}${foodEstField(f,e)}</label>`).join('')}${goalExtraFields(e)}${reviewExtraBar()}${tournamentExtraFields()}${photoField()}</div>`}`+
@@ -3219,6 +3299,7 @@ function ana(){
 
   return `<h2><span style="display:inline-flex;align-items:center;gap:6px">${bunTag('graph',38,'グラフうさぎ')}<span>分析</span></span></h2>
   <div class=chips>${[7,30,90,180].map(n=>`<button class="${n==per?'':'s'}" data-a=per data-n=${n}>${n}日</button>`).join('')}</div>
+  ${weeklyReviewHtml()}
   <div class=card>
     <div class=kpis style="margin-top:0">
       <div class=kpi><span class=mu>平均睡眠時間</span><b>${A('daily','sleepH','h')}</b></div>
@@ -3979,6 +4060,7 @@ async function quickLogAllSupplements(targetDate,cat){
     if(p.fields?.name&&existing.some(r=>r.name==p.fields.name))continue;
     await put('supplements',{id:uid(),date:ds,taken:'した',...p.fields,createdAt:now+cnt,updatedAt:now+cnt});
     cnt++;
+    const stock=getSet('suppStock',{});const nm=p.fields?.name;if(nm&&stock[nm]!=null&&stock[nm]>0){stock[nm]--;await setSet('suppStock',stock)}
   }
   if(!cnt)return toast(`${ds} は${cat?`「${cat}」の`:''}定番サプリがすべて記録済みです`);
   toast(`${cat?`「${cat}」の`:''}定番サプリ ${cnt}件を一括記録しました`);
@@ -4082,6 +4164,12 @@ document.addEventListener('click',async e=>{
   else if(a=='toghcal'){homeCalOpen=!homeCalOpen}
   else if(a=='togcheck'){homeCheckOpen=!homeCheckOpen}
   else if(a=='togdaily'){homeDailyOpen=!homeDailyOpen}
+  else if(a=='lossadd'){const logs=getSet('pointLoss',[]);logs.push({date:today(),type:d.k});await setSet('pointLoss',logs)}
+  else if(a=='lossundo'){const logs=getSet('pointLoss',[]);const i=logs.map((l,idx)=>l.date==today()?idx:-1).filter(x=>x>=0).pop();if(i!=null)logs.splice(i,1);await setSet('pointLoss',logs)}
+  else if(a=='caretog'){const all=getSet('careChecks',{});const t=today();all[t]=all[t]||{};all[t][d.k]=!all[t][d.k];await setSet('careChecks',all)}
+  else if(a=='trnchk'){const all=getSet('trnChecks',{});all[d.id]=all[d.id]||{};all[d.id][d.n]=!all[d.id][d.n];await setSet('trnChecks',all)}
+  else if(a=='oppadd'){const name=await dlg('対戦相手ペア名','');if(!name)return;const memo=await dlg('特徴・対策（例：前衛が速い、バック側を狙う）','');const list=getSet('opponents',[]);list.push({name,memo:memo||''});await setSet('opponents',list)}
+  else if(a=='oppdel'){const list=getSet('opponents',[]);list.splice(+d.n,1);await setSet('opponents',list)}
   else if(a=='dailyval'){
     const t=today();let rec=rows.daily.find(r=>r.date==t);
     rec=rec?{...rec}:{id:uid(),date:t};
@@ -4359,6 +4447,10 @@ document.addEventListener('change',async e=>{
     rec[k]=cfg.inv?(6-pos):pos;rec.updatedAt=Date.now();
     await put('daily',rec);rows.daily=await all('daily');
     toast('体調を保存しました');
+  }
+  else if(t.dataset.stock!=null){
+    const stock=getSet('suppStock',{});stock[t.dataset.stock]=t.value===''?null:+t.value;
+    await setSet('suppStock',stock);toast('残量を保存しました');draw();
   }
   else if(t.hasAttribute('data-dailywt')||t.hasAttribute('data-dailymemo')){
     const td=today();let rec=rows.daily.find(r=>r.date==td);
