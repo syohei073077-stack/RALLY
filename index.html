@@ -423,7 +423,7 @@ const S={
 };
 
 const TABS=[['home','ホーム'],['daily','体調'],['training','練習'],['tournaments','大会'],['injury','怪我管理'],['circles','定期'],['nutrition','食事'],['supplements','サプリ'],['analysis','分析'],['goals','目標'],['reviews','振り返り'],['data','データ']],LB=Object.fromEntries(TABS);
-const NAV_TABS=[['home','ホーム'],['training','練習・大会'],['injury','怪我管理'],['circles','定期'],['nutrition','食事'],['supplements','サプリ'],['analysis','分析'],['data','データ']];
+const NAV_TABS=[['home','ホーム'],['training','練習・大会'],['injury','怪我管理'],['circles','定期'],['nutrition','食事'],['supplements','サプリ'],['racket','ラケット'],['analysis','分析'],['data','データ']];
 const ST=[...Object.keys(S),'settings'];
 
 // Omochi Bunny Stickers (embedded WebP)
@@ -562,6 +562,7 @@ async function load(){
   S.circles.f.find(x=>x[0]=='theme')[5]=allTh;
   await seedSupplements();
   await seedInjuries();
+  await seedRackets();
 }
 const getSet=(id,fb)=>{const r=(rows.settings||[]).find(x=>x.id==id);return r&&r.v!==undefined?r.v:fb};
 const setSet=async(id,v)=>{const n=Date.now(),o=(rows.settings||[]).find(x=>x.id==id);await put('settings',{id,v,createdAt:o?.createdAt||n,updatedAt:n})};
@@ -1460,6 +1461,91 @@ function suppStockHtml(){
     <input type=number min=0 step=1 inputmode=numeric data-stock="${esc(name)}" value="${v??''}" style="width:70px"><span class=mu>日分</span>
     ${v!=null&&v<=7?'<span class=badge loss>そろそろ注文</span>':''}</div>`}).join('')}
   </div>`;
+}
+
+
+// --- Racket / string inventory ---
+const STRING_SEED=[
+  {id:'str-aerobite',name:'エアロバイト',len:'200m',used:7},
+  {id:'str-bg66f',name:'BG66フォース',len:'200m',used:5},
+  {id:'str-titan',name:'強チタン',len:'200m',used:18},
+  {id:'str-ex63',name:'エクスボルト63',len:'100m',used:7},
+  {id:'str-ex65',name:'エクスボルト65',len:'200m',used:15}
+];
+const RACKET_SEED=[
+  ['しょーへー','APACS プロコマンダー','エアロバイト',28,30],
+  ['しょーへー','APACS プロコマンダー_下ヨネ','エアロバイト',28,30],
+  ['しょーへー','APACS プロコマンダーエンドなし','エアロバイト',28,30],
+  ['はるな','APACS feather wt55_パープル','エアロバイト',23,25],
+  ['はるな','APACS feather wt55_レッド','エアロバイト',23,25],
+  ['はるな','APACS feather wt55_ブルー','エアロバイト',23,25],
+  ['ゆう','LI-NING アックスフォース90New','BG66フォース',28,28],
+  ['ゆう','YONEX アストロクス100ZZ','BG66フォース',28,30],
+  ['ゆう','APACS バーサスプロ','BG66フォース',28,30],
+  ['かっきーさん','LI-NING アックスフォース80','BG66フォース',28,28],
+  ['かっきーさん','YONEX アストロクス77プロ','BG66フォース',28,30],
+  ['けいさん','LI-NING アックスフォース80','強チタン',25,27],
+  ['けいさん','MIZUNO LUMINOUS SONIC AERO','強チタン',25,27]
+];
+async function seedRackets(){
+  if(getSet('racketSeedV1',false))return;
+  if(!getSet('strings',null))await setSet('strings',STRING_SEED);
+  if(!getSet('rackets',null))await setSet('rackets',RACKET_SEED.map((r,i)=>({id:'rkt'+i,owner:r[0],name:r[1],string:r[2],tv:r[3],th:r[4],date:null})));
+  await setSet('racketSeedV1',true);
+}
+function estTension(r){
+  if(!r.date)return null;
+  const days=diff(r.date,today());
+  if(days<0)return null;
+  const m=new Date().getMonth()+1;
+  const season=(m>=6&&m<=9)?1.15:(m==12||m<=2)?0.9:1.0; // Okinawa climate correction
+  const drop=Math.min(6,(days<=1?days*1:1+(days-1)/7*0.8)*season); // 3x/week use assumed
+  return{days,drop,ev:Math.max(15,r.tv-drop),eh:Math.max(15,r.th-drop)};
+}
+let racketOpenOwners=new Set(['しょーへー']),restringId=null;
+function racketView(){
+  const strings=getSet('strings',[]),rackets=getSet('rackets',[]);
+  const owners=[...new Set(rackets.map(r=>r.owner))];
+  const strRows=strings.map(st=>{
+    const left=20-st.used;
+    return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;border-top:1px solid var(--bd);padding-top:6px">
+      <b>${esc(st.name)}</b><span class=mu>YONEX ${esc(st.len)}</span>
+      <span class=badge>使用 ${st.used}回／残り ${Math.max(0,left)}回</span>
+      ${st.used>=20?'<span class=badge loss>張り切り（MAX20回）</span>':st.used>17?'<span class=badge loss>残りわずか（17回超）</span>':''}
+      <button type=button class="s xs" data-a=strused data-id="${esc(st.id)}" data-n=-1>-1回</button>
+      <button type=button class="s xs" data-a=strused data-id="${esc(st.id)}" data-n=1>+1回</button>
+    </div>`}).join('');
+  const ownerHtml=owners.map(owner=>{
+    const list=rackets.filter(r=>r.owner==owner);
+    const open=racketOpenOwners.has(owner);
+    return `<div class=card>
+      <h3><span>${esc(owner)}（${list.length}本）</span><button type=button class="s xs" data-a=rktowner data-k="${esc(owner)}">${open?'閉じる':'開く'}</button></h3>
+      ${open?list.map(r=>{
+        const est=estTension(r);
+        const due=est&&(est.days>=21||est.drop>=3);
+        return `<div style="margin-top:8px;border-top:1px solid var(--bd);padding-top:8px">
+          <b>${esc(r.name)}</b>
+          <div class=mu>${esc(r.string)}／縦${r.tv}-横${r.th}${r.date?`／${r.date}張り（${est.days}日経過）`:'／張った日未記録'}</div>
+          ${est?`<div>現在の推定テンション：約 縦${est.ev.toFixed(1)}-横${est.eh.toFixed(1)}ポンド <span class=mu>（沖縄の気温・週3回使用で推定）</span>${due?' <span class=badge loss>張り替え推奨</span>':''}</div>`:''}
+          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">
+            <button type=button class=xs data-a=restring data-id="${esc(r.id)}">${restringId==r.id?'張り替えを閉じる':'張り替えを記録'}</button>
+            <button type=button class="s xs" data-a=rktdel data-id="${esc(r.id)}">削除</button>
+          </div>
+          ${restringId==r.id?`<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <label>ストリング <select id=rsString>${strings.map(st=>`<option value="${esc(st.name)}" ${st.name==r.string?'selected':''}>${esc(st.name)}（残り${Math.max(0,20-st.used)}回）</option>`).join('')}</select></label>
+            <label>縦 <select id=rsTv>${Array.from({length:17},(_,i)=>18+i).map(n=>`<option ${n==r.tv?'selected':''}>${n}</option>`).join('')}</select></label>
+            <label>横 <select id=rsTh>${Array.from({length:17},(_,i)=>18+i).map(n=>`<option ${n==r.th?'selected':''}>${n}</option>`).join('')}</select></label>
+            <label>張った日 <input type=date id=rsDate value="${today()}"></label>
+            <button type=button class=xs data-a=restringsave data-id="${esc(r.id)}">保存（ストリング1回消費）</button>
+          </div>`:''}
+        </div>`}).join(''):''}
+    </div>`}).join('');
+  return `<h2><span style="display:inline-flex;align-items:center;gap:6px">${bunTag('racket',38,'ラケットうさぎ')}<span>ラケット・ストリング</span></span></h2>
+  <div class=card><b>ストリング在庫</b><span class=mu>（1回＝ラケット直径13本分／MAX20回）</span>${strRows}
+    <div style="margin-top:8px"><button type=button class=xs data-a=stradd>ストリングを追加</button></div>
+  </div>
+  ${ownerHtml}
+  <div class=card><button type=button class=xs data-a=rktadd>ラケットを追加</button></div>`;
 }
 
 function homeCheckCard(t){
@@ -4072,7 +4158,7 @@ async function render(){
   $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab||(b.dataset.t=='training'&&tab=='tournaments')));
   const onB=$('nav .on'),nv=$('nav');
   if(onB&&nv){const nl=onB.offsetLeft,nr=nl+onB.offsetWidth;if(nl<nv.scrollLeft)nv.scrollTo({left:Math.max(0,nl-16),behavior:'smooth'});else if(nr>nv.scrollLeft+nv.clientWidth)nv.scrollTo({left:nr-nv.clientWidth+16,behavior:'smooth'})}
-  $('main').innerHTML=tab=='home'?home():tab=='analysis'?ana():tab=='data'?dataV():tab=='injury'?injuryView():(tab=='training'||tab=='tournaments')?ptView():crud();
+  $('main').innerHTML=tab=='home'?home():tab=='analysis'?ana():tab=='data'?dataV():tab=='injury'?injuryView():tab=='racket'?racketView():(tab=='training'||tab=='tournaments')?ptView():crud();
   if(tab=='analysis'){
     const b=base();
     chart('c_load',metricSeries('load:srpe'),null,null,{bar:true});
@@ -4164,6 +4250,21 @@ document.addEventListener('click',async e=>{
   else if(a=='toghcal'){homeCalOpen=!homeCalOpen}
   else if(a=='togcheck'){homeCheckOpen=!homeCheckOpen}
   else if(a=='togdaily'){homeDailyOpen=!homeDailyOpen}
+  else if(a=='rktowner'){racketOpenOwners.has(d.k)?racketOpenOwners.delete(d.k):racketOpenOwners.add(d.k)}
+  else if(a=='strused'){const ss=getSet('strings',[]);const st=ss.find(x=>x.id==d.id);if(st){st.used=Math.max(0,Math.min(20,st.used+(+d.n)));await setSet('strings',ss)}}
+  else if(a=='stradd'){const name=await dlg('ストリング名（例：エアロソニック）','');if(!name)return;const len=await dlg('長さ（例：200m）','200m');const used=await dlg('使用済み回数（0〜20）','0');const ss=getSet('strings',[]);ss.push({id:'str'+Date.now(),name,len:len||'',used:Math.max(0,Math.min(20,+used||0))});await setSet('strings',ss)}
+  else if(a=='restring'){restringId=restringId==d.id?null:d.id}
+  else if(a=='restringsave'){
+    const ss=getSet('strings',[]),rs=getSet('rackets',[]);
+    const r=rs.find(x=>x.id==d.id),stName=$('#rsString').value,st=ss.find(x=>x.name==stName);
+    if(st&&st.used>=20){toast(`${stName}はMAX20回に達しています。新しいロールを追加してください`);return}
+    r.string=stName;r.tv=+$('#rsTv').value;r.th=+$('#rsTh').value;r.date=$('#rsDate').value||today();
+    if(st)st.used++;
+    await setSet('rackets',rs);await setSet('strings',ss);restringId=null;
+    toast(st&&st.used>17?`記録しました。${stName}は使用${st.used}回、残りわずかです`:'張り替えを記録しました');
+  }
+  else if(a=='rktadd'){const owner=await dlg('所有者（例：しょーへー）','');if(!owner)return;const name=await dlg('ラケット名','');if(!name)return;const rs=getSet('rackets',[]);rs.push({id:'rkt'+Date.now(),owner,name,string:getSet('strings',[])[0]?.name||'',tv:26,th:28,date:null});await setSet('rackets',rs);racketOpenOwners.add(owner)}
+  else if(a=='rktdel'){const rs=getSet('rackets',[]).filter(x=>x.id!=d.id);await setSet('rackets',rs)}
   else if(a=='lossadd'){const logs=getSet('pointLoss',[]);logs.push({date:today(),type:d.k});await setSet('pointLoss',logs)}
   else if(a=='lossundo'){const logs=getSet('pointLoss',[]);const i=logs.map((l,idx)=>l.date==today()?idx:-1).filter(x=>x>=0).pop();if(i!=null)logs.splice(i,1);await setSet('pointLoss',logs)}
   else if(a=='caretog'){const all=getSet('careChecks',{});const t=today();all[t]=all[t]||{};all[t][d.k]=!all[t][d.k];await setSet('careChecks',all)}
