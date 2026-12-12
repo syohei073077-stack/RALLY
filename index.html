@@ -807,18 +807,37 @@ function practiceEnd(ds){
 }
 // Realistic bedtime: late practice (e.g. ends 22:00) means bath/laundry/
 // stretching afterwards, so bedtime lands after midnight.
+const WAKE_MIN=8*60+30; // 起床8:30固定
 function bedtimeAdvice(ds,targetH){
   const end=practiceEnd(ds);
   const toMin=hm=>{const[a,b]=hm.split(':').map(Number);return a*60+b};
   const fmtMin=m=>`${Math.floor(m/60)%24}:${String(m%60).padStart(2,'0')}`;
+  const ideal=WAKE_MIN+1440-targetH*60;
   if(end&&toMin(end)>=21*60){
-    const bed=toMin(end)+150; // 2.5h for bath, laundry, stretching
-    const sleepH=((7*60+1440-bed)/60).toFixed(1);
-    return{bed:fmtMin(bed),text:`${end}まで練習の日は、風呂・洗濯・ストレッチを済ませて<b>${fmtMin(bed)}までに就寝</b>（睡眠約${sleepH}時間）。不足分は翌日の昼寝や早めの就寝で補いましょう`};
+    const earliest=toMin(end)+150; // 風呂・洗濯・ストレッチ
+    const bed=Math.max(ideal,earliest);
+    const sleepH=((WAKE_MIN+1440-bed)/60).toFixed(1);
+    return{bed:fmtMin(bed),sleepH:+sleepH,text:`${end}まで練習の日は、風呂・洗濯・ストレッチを済ませて<b>${fmtMin(bed)}就寝</b>、睡眠${sleepH}時間（起床8:30）${+sleepH<targetH?'。不足分は昼寝や翌日の早寝で補いましょう':''}`};
   }
-  const bed=7*60+1440-targetH*60;
-  return{bed:fmtMin(bed),text:`<b>${fmtMin(bed)}までに就寝</b>して睡眠${targetH}時間を確保しましょう`};
+  return{bed:fmtMin(ideal),sleepH:targetH,text:`<b>${fmtMin(ideal)}就寝</b>で睡眠${targetH}時間（起床8:30）`};
 }
+
+const SHOT_GUIDE={
+  smash:{shot:'スマッシュは重さと連続性が武器。打点を高く、コースはサイドライン寄りと身体狙いを使い分けて、2本目・3本目まで打ち続けましょう',practice:'半面スマッシュ→前衛連動で連続スマッシュの形を反復。ラウンドスマッシュも混ぜて後衛の繋ぎを確認しましょう'},
+  pin:{shot:'ピンはシャトルをなるべく上で触れるように1歩目を早く。面はぶらさずに当てるだけ、振り切らない',practice:'ラケットを上げて上で触れるフットワークを1歩早く。敢えてドロップを打たせる低めのロブを打って、前衛で仕留める形を作りましょう'},
+  serve:{shot:'サーブは低く短く、相手のサーブレシーブを浮かせる精度で。入れるだけでなく、次にスマッシュを打てるサーブを',practice:'サーブの的当てを反復し、浮いた返球を前衛が仕留める連動までセットで確認しましょう'},
+  serveRecv:{shot:'サーブレシーブは早い詰めが武器。プッシュとドライブで前を取って、連続スマッシュにつなげましょう',practice:'サーブレシーブから3球目までを決め打ちで反復。前を取る形を本番の得点パターンにしましょう'},
+  clear:{shot:'クリアは高く奥まで。守勢をリセットして後衛の形に戻すための球として使いましょう',practice:'追い込まれた体勢からのクリアを反復し、体勢を立て直すまでの動きを確認しましょう'},
+  drive:{shot:'ドライブは身体の前でコンパクトに。ドライブ合戦で押し勝てば前衛が仕留められます',practice:'半面ドライブ合戦で面の向きとコンパクトな振りを反復しましょう'},
+  smashRecv:{shot:'スマッシュレシーブはラケットを前に置いて、ブロックとドライブ返球を使い分けましょう',practice:'スマッシュを受けて前へ返すレシーブを反復し、守りから攻めへの切り替えを確認しましょう'},
+  driveRecv:{shot:'ドライブレシーブは振り回されず、面を向けて前へ返す意識で',practice:'ドライブを身体の前で捌く反復。詰めの早さと合わせて前衛の形を作りましょう'},
+  cut:{shot:'カットはスマッシュと同じフォームで落とす。連続スマッシュの合間に混ぜると相手の足が止まります',practice:'スマッシュとカットを同じフォームで打ち分ける反復をしましょう'},
+};
+function shotGuideHtml(item,kind){
+  const g=SHOT_GUIDE[item.k];if(!g)return '';
+  return `<div>${kind=='weak'?'改善':'武器を伸ばす'}：${item.label}（平均${item.avg.toFixed(1)}/5）<br>ショット→${g.shot}<br>練習→${g.practice}</div>`;
+}
+
 // Weakest / strongest shots from recent practice reflections.
 function shotFocus(){
   const t=today();
@@ -834,12 +853,10 @@ function shotFocus(){
 function shotAdviceLine(){
   const sf=shotFocus();
   if(!sf)return '練習後にショット評価（スマッシュ・ピン・サーブ等）を付けると、配球の意識提案が具体的になります。';
-  const w=sf.weak[0];
-  let txt=`直近の反省では${w.label}（平均${w.avg.toFixed(1)}/5）が課題です。${EVAL_ADVICE[w.k]||''}`;
-  if(sf.strong&&sf.strong.avg>=4&&sf.strong.k!=w.k)txt+=`武器の${sf.strong.label}（平均${sf.strong.avg.toFixed(1)}/5）は本番でも積極的に狙いましょう。`;
+  let txt=shotGuideHtml(sf.weak[0],'weak');
+  if(sf.strong&&sf.strong.avg>=4&&sf.strong.k!=sf.weak[0].k)txt+=shotGuideHtml(sf.strong,'strong');
   return txt;
 }
-
 // Recovery guidance shown inside the Body Battery card.
 function recoveryTips(bb){
   const sleepPart=bb.parts.find(x=>x.label=='睡眠時間');
@@ -848,46 +865,49 @@ function recoveryTips(bb){
   const tips=[];
   tips.push(`今夜は${bedtimeAdvice(today(),targetH).text}${sleepH!=null&&sleepH<7?`（昨夜${sleepH}時間の不足分を取り戻すため）`:''}。`);
   tips.push(bb.now<50
-    ?'食事はタンパク質（肉・魚・卵・大豆）と炭水化物をしっかり。鉄分（赤身肉・ほうれん草）とビタミンCも回復を助けます。'
-    :'食事はタンパク質と炭水化物のバランスを意識し、練習後は30分以内に補給しましょう。');
+    ?'食事：夕食は赤身肉 or 魚＋ご飯＋ほうれん草など鉄分＋柑橘類のビタミンC。練習直後はソイプロテイン＋マルトデキストリン、就寝前はヨーグルト程度まで。'
+    :'食事：朝はご飯＋卵＋納豆、昼は定食、練習前（1〜2時間前）はおにぎり＋バナナ、練習直後はソイプロテイン＋マルトデキストリン、夕食は肉 or 魚＋ご飯＋野菜。');
   tips.push('睡眠の妨げ：就寝1時間前のスマホ・強い光、夕方以降のカフェイン、飲酒、寝る直前の激しい運動と熱い風呂は避けましょう。');
   return `<div style="margin-top:8px;border-top:1px solid var(--bd);padding-top:6px"><b>回復のために</b><ul style="margin:4px 0 0;padding-left:18px">${tips.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
 }
 
 // One day of the countdown plan, by days remaining until the tournament.
 function countdownDay(left,ds){
-  if(left<=0)return{sleep:'大会当日。起床後は朝食と水分をしっかり、ウォームアップで身体を起こしましょう',food:'消化の良い炭水化物中心。試合間はおにぎり・バナナ・ゼリーで補給',load:'試合のみ。合間は身体を冷やさない'};
-  if(left==1){const end=ds?practiceEnd(ds):null;return{sleep:end?`睡眠8〜8.5時間が目標。${end}まで練習がある日なので軽めに切り上げて早めに帰り、${bedtimeAdvice(ds,8.5).bed}までに就寝`:'睡眠8〜8.5時間。22:30までに就寝し、大会当日の起床時刻に合わせる',food:'炭水化物を多めに（ご飯・麺類）。脂っこいもの・生ものは避ける',load:'休養または軽い刺激のみ（基礎打ち30分以内、RPE3以下）'};}
-  if(left==2)return{sleep:ds?bedtimeAdvice(ds,8).text.replace(/<[^>]+>/g,''):'睡眠8時間。23時までに就寝',food:'炭水化物＋タンパク質をしっかり。水分もこまめに',load:'軽めの調整練習（60分以内、RPE4以下）。新しいことは試さない'};
-  if(left<=4)return{sleep:'睡眠7.5〜8時間。就寝時刻を大会前に合わせて固定していく',food:'タンパク質と炭水化物をバランスよく。鉄分・ビタミン類も意識',load:'練習量を減らし質を維持（通常の7割、RPE5以下）'};
-  if(left<=7)return{sleep:'睡眠7.5〜8時間を安定させる',food:'通常食＋練習後のタンパク質補給を欠かさない',load:'試合特異的練習・負荷調整（通常通りだが前日比で急増させない）'};
-  return{sleep:'睡眠7.5〜8時間を習慣化する',food:'バランスの良い食事で土台作り',load:'競技力向上・強化（通常練習）'};
+  const sleepFor=h=>ds?bedtimeAdvice(ds,h).text.replace(/<[^>]+>/g,''):`${h}時間睡眠（起床8:30）`;
+  if(left<=0)return{sleep:'大会当日。8:30起床、朝食と水分をしっかり、ウォームアップで身体を起こしましょう',food:'朝：おにぎり2個＋バナナ＋味噌汁。試合間：ゼリー・バナナ・スポーツドリンクでこまめに補給。昼：おにぎり＋うどんなど消化の良いもの',load:'試合のみ。合間は身体を冷やさない'};
+  if(left==1){const end=ds?practiceEnd(ds):null;return{sleep:end?`軽めに切り上げて早めに帰る。${sleepFor(8.5)}`:sleepFor(8.5),food:'朝：ご飯＋卵＋納豆＋味噌汁。昼：定食で炭水化物多め。夕食（19時ごろ）：うどん・ご飯など炭水化物多め、脂っこいもの・生ものは避ける。就寝前：軽くヨーグルト程度まで',load:'休養または軽い刺激のみ（基礎打ち30分以内、RPE3以下）'};}
+  if(left==2)return{sleep:sleepFor(8),food:'朝：ご飯＋卵＋味噌汁。昼：鶏むね肉 or 魚の定食。練習前（1〜2時間前）：おにぎり＋バナナ。練習直後：ソイプロテイン＋マルトデキストリン。夕食：ご飯＋赤身肉 or 魚＋野菜',load:'軽めの調整練習（60分以内、RPE4以下）。新しいことは試さない'};
+  if(left<=4)return{sleep:sleepFor(8),food:'朝：ご飯＋卵＋納豆。昼：定食（肉 or 魚＋ご飯大盛り）。練習前：おにぎり。練習直後：ソイプロテイン＋マルトデキストリン。夕食：鶏むね肉・ほうれん草など鉄分＋ビタミンC（柑橘類）',load:'練習量を減らし質を維持（通常の7割、RPE5以下）'};
+  if(left<=7)return{sleep:sleepFor(8),food:'朝：ご飯＋卵＋味噌汁。昼：定食。練習前（1〜2時間前）：おにぎり＋バナナ。練習直後：ソイプロテイン＋マルトデキストリン。夕食：肉 or 魚＋ご飯＋野菜',load:'試合特異的練習・負荷調整（通常通りだが前日比で急増させない）'};
+  return{sleep:sleepFor(8),food:'朝：ご飯＋卵＋納豆＋味噌汁。昼：定食。夕食：肉 or 魚＋ご飯＋野菜。練習日は練習直後にソイプロテイン＋マルトデキストリン',load:'競技力向上・強化（通常練習）'};
 }
 function tournamentPlanCard(T){
   const t=today(),left=diff(t,T.date);
   if(left<0)return '';
+  const open=planOpen.has(T.id);
+  const head=`<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+      <b>🏆 ${esc(T.name)}${T.event?`（${esc(T.event)}）`:''} まであと${left}日</b>
+      <button type=button class="s xs" data-a=togplan data-id="${esc(T.id)}">${open?'詳細を閉じる':'詳細を見る'}</button>
+    </div>`;
+  if(!open)return `<div style="margin-top:8px">${head}</div>`;
   const injuries=getSet('injuries',[]).filter(x=>x.status!='done');
   const rp=injuries.length?recoveryPhase(injuries,getSet('injuryLogs',[])):null;
   const todayPlan=countdownDay(left,t);
-  const open=planOpen.has(T.id);
   const rowsHtml=[];
   const span=Math.min(left,14);
   for(let i=0;i<=span;i++){
     const ds=shiftD(t,i),l=left-i,d=countdownDay(l,ds);
     rowsHtml.push(`<div style="margin-top:6px;border-top:1px solid var(--bd);padding-top:6px">
       <b>${ds.slice(5)}（${'日月火水木金土'[new Date(ds+'T00:00:00').getDay()]}）${l==0?'・大会当日':`・あと${l}日`}</b>
-      <div>睡眠：${d.sleep}</div><div>食事：${d.food}</div><div>練習：${d.load}</div>${(()=>{const sf=shotFocus();if(!sf||l==0)return '';const w=sf.weak[i%sf.weak.length];return `<div>ショット意識：${w.label}（平均${w.avg.toFixed(1)}/5）― ${EVAL_ADVICE[w.k]||''}</div>`})()}
+      <div>睡眠：${d.sleep}</div><div>食事：${d.food}</div><div>練習：${d.load}</div>${(()=>{const sf=shotFocus();if(!sf||l==0)return '';const w=sf.weak[i%sf.weak.length];return shotGuideHtml(w,'weak')})()}
     </div>`);
   }
-  return `<div style="margin-top:8px">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
-      <b>大会まであと${left}日・逆算プラン</b>
-      <button type=button class="s xs" data-a=togplan data-id="${esc(T.id)}">${open?'詳細を閉じる':'詳細を見る'}</button>
-    </div>
-    <div style="margin-top:4px">今日は睡眠：${todayPlan.sleep}。食事：${todayPlan.food}。練習：${todayPlan.load}。</div>
-    <div style="margin-top:4px"><b>配球・ショットの意識</b>：${shotAdviceLine()}</div>
+  return `<div style="margin-top:8px">${head}
+    <div class=mu style="margin-top:4px">${T.date}｜期分け：${phase(left)}</div>
+    <div style="margin-top:4px"><b>今日</b> 睡眠：${todayPlan.sleep}。食事：${todayPlan.food}。練習：${todayPlan.load}。</div>
+    <div style="margin-top:4px"><b>配球・ショットの意識</b>${shotAdviceLine()}</div>
     ${rp&&rp.phase<=2?`<div class=mu>怪我は${rp.name}のため、負荷はさらに抑えめに。痛みが悪化したら休養を優先してください。</div>`:''}
-    ${open?rowsHtml.join('')+(left>14?'<div class=mu style="margin-top:6px">※詳細は大会14日前から表示します</div>':''):''}
+    ${rowsHtml.join('')}${left>14?'<div class=mu style="margin-top:6px">※日ごとの詳細は大会14日前から表示します</div>':''}
   </div>`;
 }
 
@@ -1317,7 +1337,7 @@ function home(){
   homeCheckCard(t)+
   coachCommentCard()+
   backupBanner()+
-  `<div class=card><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><div><div class=mu>次の大会 ${T&&getSet('showBunny',true)?`<span class=cheer-chip style="margin-left:4px">${bunTag('peek',18,'うさぎ')} がんばれ！</span>`:''}</div>${T?`<b>${esc(T.name)}</b>${T.event?`（${esc(T.event)}）`:''} まであと <b>${dn}</b> 日<br><span class=mu>期分け：${phase(dn)}</span>`:'大会が未登録です'}</div><div>${T?`<button class="s xs" data-a=gotrn data-d=${T.date}>詳細を見る</button>`:`<button class="s xs" data-a=go data-t=tournaments>大会を登録</button>`}</div></div>${T?tournamentPlanCard(T):''}</div>`+
+  `<div class=card><div class=mu>直近1か月の大会</div>${(()=>{const list=rows.tournaments.filter(x=>x.date>=t&&diff(t,x.date)<=30).sort((a,b)=>a.date.localeCompare(b.date));return list.length?list.map(x=>tournamentPlanCard(x)).join(''):'<div style="margin-top:4px">直近1か月の大会はありません</div><button class="s xs" data-a=go data-t=tournaments>大会を登録</button>'})()}</div>`+
   (homeCalOpen?cal(true):`<div class=card style="display:flex;justify-content:space-between;align-items:center"><b>📅 統合カレンダー</b><button class="s xs" data-a=toghcal>カレンダーを開く</button></div>`)+
   `<div class=card>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
@@ -2845,7 +2865,7 @@ function ptView(){
       <button type=button class="${tab=='tournaments'?'':'s'}" data-a=ptmode data-m=tournaments>🏆 大会記録・一覧 (${rows.tournaments.length})</button>
     </div>`+
     (tab=='tournaments'?rows.tournaments.filter(x=>x.date>=today()).sort((a,b)=>a.date.localeCompare(b.date))
-      .map(T=>`<div class=card><b>🏆 ${esc(T.name)}</b> <span class=mu>${T.date}${T.event?`・${esc(T.event)}`:''}</span>${tournamentPlanCard(T)}</div>`).join(''):'')+
+      .map(T=>`<div class=card>${tournamentPlanCard(T)}</div>`).join(''):'')+
     crud(true);
 }
 
