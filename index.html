@@ -677,10 +677,10 @@ function coach(dn){
 
 function backupBanner(){
   const total=Object.keys(S).reduce((s,k)=>s+(rows[k]?.length||0),0);
-  const bkDays=+getSet('bkDays',7);
+  const bkDays=+getSet('bkDays',3);
   if(!total||!bkDays)return '';
   const last=getSet('lastBackup',null);
-  if(!last)return `<div class="card warn"><div class=mu>データ保護リマインド</div><b>JSONバックアップがまだ作成されていません</b><div class=mu>ブラウザのデータ消去に備え、定期的なバックアップを推奨します（現在 ${total} 件の記録）</div><button class=xs data-a=bk>今すぐバックアップ</button>${canShareFile()?'<button class="xs s" data-a=bksh>共有シートで保存</button>':''}</div>`;
+  if(!last)return `<div class="card warn"><div class=mu>データ保護リマインド</div><b>JSONバックアップがまだ作成されていません</b><div class=mu>アイコンの削除・再追加やブラウザのデータ消去で記録が消える場合があります。定期的なバックアップを推奨します（現在 ${total} 件の記録）</div><button class=xs data-a=bk>今すぐバックアップ</button>${canShareFile()?'<button class="xs s" data-a=bksh>共有シートで保存</button>':''}</div>`;
   const el=Math.floor((Date.now()-last)/864e5);
   if(el<bkDays)return '';
   return `<div class="card warn"><div class=mu>データ保護リマインド</div><b>前回のバックアップから ${el} 日経過しています</b><div class=mu>最終保存：${fmt(new Date(last))}</div><button class=xs data-a=bk>今すぐバックアップ</button>${canShareFile()?'<button class="xs s" data-a=bksh>共有シートで保存</button>':''}</div>`;
@@ -3570,7 +3570,7 @@ function canShareFile(){
 
 function dataV(){
   const total=Object.keys(S).reduce((s,k)=>s+(rows[k]?.length||0),0);
-  const last=getSet('lastBackup',null),bkDays=getSet('bkDays',7),uiTh=getSet('uiTheme','auto');
+  const last=getSet('lastBackup',null),bkDays=getSet('bkDays',3),uiTh=getSet('uiTheme','auto');
   const sh=canShareFile();
   return `<h2>データ管理</h2>
   <div class=card>
@@ -3581,7 +3581,7 @@ function dataV(){
       ${sh?'<button class=s data-a=bksh>共有シートで保存（iOS/Drive等）</button>':''}
     </div>
     <label style="margin-top:10px">バックアップ通知間隔
-      <select id=bkSel>${[[7,'7日ごと（推奨）'],[14,'14日ごと'],[30,'30日ごと'],[0,'通知しない']].map(([v,l])=>`<option value=${v}${v==bkDays?' selected':''}>${l}</option>`).join('')}</select>
+      <select id=bkSel>${[[3,'3日ごと（推奨）'],[7,'7日ごと'],[14,'14日ごと'],[30,'30日ごと'],[0,'通知しない']].map(([v,l])=>`<option value=${v}${v==bkDays?' selected':''}>${l}</option>`).join('')}</select>
     </label>
     <hr class=sep>
     <p class=mu style="margin:4px 0">JSONから復元（ファイル選択後に「差分マージ復元」または「完全上書き復元」を選べます）</p>
