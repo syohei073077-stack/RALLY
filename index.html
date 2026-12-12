@@ -416,8 +416,8 @@ const S={
   circles:{f:[['date','開始日','d'],OD('to','終了日（空欄可）'),T('name','サークル名'),O('dow','曜日',['日','月','火','水','木','金','土']),TM('start','開始'),TM('end','終了'),T('place','場所'),O('theme','基本テーマ',THEMES),O('every','頻度',['毎週','隔週']),O('on','状態',['有効','無効'])]}
 };
 
-const TABS=[['home','ホーム'],['daily','体調'],['training','練習'],['tournaments','大会'],['circles','定期'],['nutrition','食事'],['supplements','サプリ'],['analysis','分析'],['goals','目標'],['reviews','振り返り'],['data','データ']],LB=Object.fromEntries(TABS);
-const NAV_TABS=[['home','ホーム'],['daily','体調'],['training','練習・大会'],['circles','定期'],['nutrition','食事'],['supplements','サプリ'],['analysis','分析'],['goals','目標'],['reviews','振り返り'],['data','データ']];
+const TABS=[['home','ホーム'],['daily','体調'],['training','練習'],['tournaments','大会'],['injury','怪我管理'],['circles','定期'],['nutrition','食事'],['supplements','サプリ'],['analysis','分析'],['goals','目標'],['reviews','振り返り'],['data','データ']],LB=Object.fromEntries(TABS);
+const NAV_TABS=[['home','ホーム'],['daily','体調'],['training','練習・大会'],['injury','怪我管理'],['circles','定期'],['nutrition','食事'],['supplements','サプリ'],['analysis','分析'],['goals','目標'],['reviews','振り返り'],['data','データ']];
 const ST=[...Object.keys(S),'settings'];
 
 // Omochi Bunny Stickers (embedded WebP)
@@ -868,6 +868,33 @@ const EVAL_ADVICE={
   late:'後半の落ち込みは、序盤のペース配分とラリー間の呼吸・水分補給で改善できます。',
   sat:'満足度が伸び悩むときは、テーマを1つに絞って「できた感覚」を持ち帰る練習にしましょう。',
 };
+
+// Today's practice mindset from sleep, body battery and injury state,
+// with concrete tactical guidance (shot selection / rally construction).
+function coachMindset(){
+  const t=today();
+  const daily=rows.daily.find(r=>r.date==t&&r.sleepH!=null)||rows.daily.find(r=>diff(r.date,t)<=1&&r.sleepH!=null);
+  const bb=bodyBattery();
+  const injuries=getSet('injuries',[]).filter(x=>x.status!='done');
+  const logs=getSet('injuryLogs',[]);
+  const todayPain={};
+  logs.filter(l=>l.date==t&&l.pain!=null).forEach(l=>todayPain[l.injuryId]=l.pain);
+  const rp=injuries.length?recoveryPhase(injuries,logs):null;
+  const msgs=[];
+  const hip=injuries.find(x=>/股関節/.test(x.part));
+  const knee=injuries.find(x=>/膝/.test(x.part));
+  if(hip&&todayPain[hip.id]>=3)msgs.push(`${hip.part}の痛みが${todayPain[hip.id]}/10あります。ドロップは捨てて、長い球（ドライブ・クリア）で相手にドロップを打たせない展開にしましょう。フォア奥へ振られたら無理に追わず、次に備える判断を。`);
+  if(knee&&todayPain[knee.id]>=3)msgs.push(`${knee.part}の痛みが${todayPain[knee.id]}/10あります。ネット前は深く踏み込まずロブで高く返して体勢を立て直しましょう。ジャンプスマッシュは封印し、置くスマッシュとカットで崩す配球を。`);
+  const tired=(daily&&daily.sleepH<6.5)||(bb&&bb.now<45);
+  if(tired)msgs.push(`睡眠${daily?daily.sleepH+'時間':''}${bb?`・ボディーバッテリー${bb.now}`:''}で疲れ気味です。コースをしっかり狙って相手を崩す配球を意識しましょう。無理なスマッシュより、クリアとドロップで前後に揺さぶり、甘い球だけ仕留める展開がおすすめです。`);
+  if(!msgs.length){
+    if(rp&&rp.phase<=2)msgs.push(`怪我は${rp.name}です。今日は勝ち負けより、痛みを悪化させない範囲で質の高い基礎打ちと配球の精度を磨く日にしましょう。`);
+    else if(bb&&bb.now>=70)msgs.push(`睡眠もボディーバッテリー（${bb.now}）も良好です。今日は攻めの日です。スマッシュの本数を増やし、後半まで強度を保つ意識でいきましょう。`);
+    else msgs.push('コンディションはまずまずです。テーマを1つ決めて、ラリーの組み立てを意識して練習しましょう。');
+  }
+  return msgs.slice(0,2).join('');
+}
+
 function coachCommentCard(){
   const t=today();
   const done=rows.training.filter(r=>r.date&&r.date<=t&&r.stat!='予定'&&r.stat!='中止'&&r.kind!='休養日');
@@ -875,7 +902,7 @@ function coachCommentCard(){
   const prevWeek=done.filter(r=>diff(r.date,t)>=7&&diff(r.date,t)<14);
   const todayTr=done.filter(r=>r.date==t);
   const latest=done[0];
-  const lines=[];
+  const lines=[['今日の練習の意識',coachMindset()]];
   const evalOf=r=>EVAL_FIELDS.filter(([k])=>r[k]!=null).map(([k,label])=>({k,label,v:r[k]}));
   const loadOf=r=>(+(r.min||0))*(+(r.rpe||0));
 
@@ -920,7 +947,7 @@ function coachCommentCard(){
     lines.push(['今週の総括',txt]);
   }
 
-  if(!week.length&&!focus.length)return `<div class=card><div class=mu>コーチコメント</div><div class=mu>練習の評価やメモを記録すると、今日・今週の総括とアドバイスをここに表示します。</div></div>`;
+  if(!week.length&&!focus.length)lines.push(['総括','練習の評価やメモを記録すると、今日・今週の総括とアドバイスをここに表示します。']);
 
   // Advice
   const adv=[];
@@ -1039,7 +1066,35 @@ function recoveryMenu(phase){
   return menus[phase]+(light?' ボディーバッテリーが低めなので、全体を2割ほど軽くしましょう。':'')+(weakDrill?' '+weakDrill:'');
 }
 
-function injuryCareCard(){
+function painChart(active,allLogs,days){
+  const t=today(),W=320,H=110,pad=18;
+  const colors=['#f2639f','#48b2f8','#f5be38','#7bc47f','#b388ff'];
+  const x=i=>pad+(W-pad*2)*(days==1?0:i/(days-1));
+  const y=v=>H-pad-(H-pad*2)*(v/10);
+  let svg=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img">`;
+  [0,5,10].forEach(v=>{svg+=`<line x1=${pad} y1=${y(v)} x2=${W-pad} y2=${y(v)} stroke="var(--bd)" stroke-width="1"/><text x=2 y=${y(v)+3} font-size="8" fill="var(--mu)">${v}</text>`});
+  active.forEach((inj,idx)=>{
+    const pts=[];
+    for(let i=days-1;i>=0;i--){
+      const ds=shiftD(t,-i);
+      const log=allLogs.find(l=>l.date==ds&&l.injuryId==inj.id&&l.pain!=null);
+      if(log)pts.push([x(days-1-i),y(log.pain),log.pain,ds]);
+    }
+    if(pts.length>1)svg+=`<polyline fill="none" stroke="${colors[idx%colors.length]}" stroke-width="2" points="${pts.map(pt=>pt[0].toFixed(1)+','+pt[1].toFixed(1)).join(' ')}"/>`;
+    pts.forEach(pt=>{svg+=`<circle cx=${pt[0].toFixed(1)} cy=${pt[1].toFixed(1)} r="3" fill="${colors[idx%colors.length]}"><title>${pt[3]} 痛み${pt[2]}</title></circle>`});
+  });
+  svg+=`<text x=${pad} y=${H-4} font-size="8" fill="var(--mu)">${shiftD(t,-(days-1)).slice(5)}</text><text x=${W-pad-24} y=${H-4} font-size="8" fill="var(--mu)">${t.slice(5)}</text></svg>`;
+  const legend=active.map((inj,idx)=>{
+    const vals=allLogs.filter(l=>l.injuryId==inj.id&&diff(l.date,t)<days&&l.pain!=null)
+      .sort((a,b)=>a.date.localeCompare(b.date));
+    if(!vals.length)return `<span class=mu>${esc(inj.part)}：記録なし</span>`;
+    const avgV=avg(vals.map(l=>l.pain)),maxV=Math.max(...vals.map(l=>l.pain));
+    const trend=vals.length>=2?(vals[vals.length-1].pain<vals[0].pain?'改善傾向':vals[vals.length-1].pain>vals[0].pain?'悪化傾向':'横ばい'):'';
+    return `<span><span style="color:${colors[idx%colors.length]}">●</span>${esc(inj.part)} 平均${avgV.toFixed(1)}・最大${maxV}${trend?'・'+trend:''}</span>`;
+  }).join('　');
+  return svg+`<div class=mu style="margin-top:4px">${legend}</div>`;
+}
+function injuryView(){
   const t=today();
   const injuries=getSet('injuries',[]);
   const active=injuries.filter(x=>x.status!='done');
@@ -1047,7 +1102,8 @@ function injuryCareCard(){
   const todayLogs={};
   allLogs.filter(l=>l.date==t).forEach(l=>todayLogs[l.injuryId]=l);
   const adv=injuryAdvice(active,todayLogs);
-  const rowsHtml=active.map(inj=>{
+  const rp=active.length?recoveryPhase(active,allLogs):null;
+  const painRows=active.map(inj=>{
     const log=todayLogs[inj.id],sig=injurySignal(log);
     const trend=allLogs.filter(l=>l.injuryId==inj.id&&diff(l.date,t)<14&&l.pain!=null)
       .sort((a,b)=>a.date.localeCompare(b.date));
@@ -1060,7 +1116,7 @@ function injuryCareCard(){
         ${worse?'<span class=badge loss>前回より悪化</span>':''}
         <button type=button class="s xs" data-a=injdone data-id="${esc(inj.id)}">回復済みにする</button>
       </div>
-      <div class=mu style="margin:4px 0">今日の痛み（0〜10）${trend.length?`｜直近14日：${trend.map(l=>`${l.date.slice(5)}:${l.pain}`).join(' → ')}`:''}</div>
+      <div class=mu style="margin:4px 0">現在の痛み度合い（0〜10）</div>
       <div style="display:flex;gap:3px;flex-wrap:wrap">${Array.from({length:11},(_,n)=>
         `<button type=button class="xs${log&&log.pain==n?'':' s'}" data-a=injpain data-id="${esc(inj.id)}" data-n=${n}>${n}</button>`).join('')}
         <button type=button class="xs${log&&log.stiff?'':' s'}" data-a=injflag data-id="${esc(inj.id)}" data-k=stiff>朝のこわばり${log&&log.stiff?' ✓':''}</button>
@@ -1068,17 +1124,24 @@ function injuryCareCard(){
       </div>
     </div>`;
   }).join('');
-  return `<div class=card>
+  return `<h2>怪我管理</h2>
+  <div class=card>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
-      <div class=mu>怪我・痛み管理</div>
+      <b>完治ロードマップ</b>
       <button type=button class="s xs" data-a=injadd>＋部位を追加</button>
     </div>
-    ${active.length?rowsHtml:'<div class=mu style="margin-top:6px">現在管理中の怪我はありません。痛みが出たら「＋部位を追加」から登録できます。</div>'}
-    ${(()=>{const rp=active.length?recoveryPhase(active,allLogs):null;return rp?`<div style="margin-top:8px"><b>完治ロードマップ：${rp.name}</b><div class=mu>次の条件：${rp.next}</div><div>${recoveryMenu(rp.phase)}</div></div>`:''})()}
-    ${adv?`<div style="margin-top:8px"><b>今日のおすすめ</b><div>${adv.practice}</div><div>${adv.avoid}</div><div>${adv.life}</div></div>`
-      :active.length?'<div class=mu style="margin-top:6px">今日の痛みを記録すると、おすすめ練習・取らない球・過ごし方を表示します。</div>':''}
-    <div class=mu style="margin-top:6px">医療的な診断ではありません。強い痛み・腫れ・引っかかりが続く場合は整形外科や理学療法士に相談してください。</div>
-  </div>`;
+    ${rp?`<div style="margin-top:6px"><b>${rp.name}</b><div class=mu>次の条件：${rp.next}</div></div>
+    <div style="margin-top:8px"><b>今日の練習メニュー案</b><div>${recoveryMenu(rp.phase)}</div></div>`
+      :'<div class=mu style="margin-top:6px">痛みを記録すると、現在のフェーズと今日のメニュー案を表示します。</div>'}
+    ${adv?`<div style="margin-top:8px"><b>今日のおすすめ</b><div>${adv.practice}</div><div>${adv.avoid}</div><div>${adv.life}</div></div>`:''}
+  </div>
+  <div class=card>
+    <b>現在の痛み度合い</b>
+    ${active.length?painRows:'<div class=mu style="margin-top:6px">現在管理中の怪我はありません。痛みが出たら「＋部位を追加」から登録できます。</div>'}
+  </div>
+  <div class=card><b>今週の状況（直近7日）</b>${active.length?painChart(active,allLogs,7):'<div class=mu>記録がありません。</div>'}</div>
+  <div class=card><b>今月の状況（直近30日）</b>${active.length?painChart(active,allLogs,30):'<div class=mu>記録がありません。</div>'}</div>
+  <div class=card><div class=mu>医療的な診断ではありません。強い痛み・腫れ・引っかかりが続く場合は整形外科や理学療法士に相談してください。</div></div>`;
 }
 async function saveInjuryLog(id,patch){
   const t=today();
@@ -1129,7 +1192,6 @@ function home(){
   return `<h2><span style="display:inline-flex;align-items:center;gap:6px">${bunTag('peek',44,'おもちうさぎ')}<span>RALLY</span></span><span class=mu style="font-weight:400">${t}（${'日月火水木金土'[new Date().getDay()]}）</span></h2>`+
   bodyBatteryCard()+
   coachCommentCard()+
-  injuryCareCard()+
   backupBanner()+
   `<div class=card>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
@@ -3691,7 +3753,7 @@ async function render(){
   $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab||(b.dataset.t=='training'&&tab=='tournaments')));
   const onB=$('nav .on'),nv=$('nav');
   if(onB&&nv){const nl=onB.offsetLeft,nr=nl+onB.offsetWidth;if(nl<nv.scrollLeft)nv.scrollTo({left:Math.max(0,nl-16),behavior:'smooth'});else if(nr>nv.scrollLeft+nv.clientWidth)nv.scrollTo({left:nr-nv.clientWidth+16,behavior:'smooth'})}
-  $('main').innerHTML=tab=='home'?home():tab=='analysis'?ana():tab=='data'?dataV():(tab=='training'||tab=='tournaments')?ptView():crud();
+  $('main').innerHTML=tab=='home'?home():tab=='analysis'?ana():tab=='data'?dataV():tab=='injury'?injuryView():(tab=='training'||tab=='tournaments')?ptView():crud();
   if(tab=='analysis'){
     const b=base();
     chart('c_load',metricSeries('load:srpe'),null,null,{bar:true});
