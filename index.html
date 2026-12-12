@@ -987,6 +987,58 @@ function injuryAdvice(active,logs){
     avoid:`念のため、痛みが再燃する動き（${avoid.join('／')}）は様子を見ながら戻してください。`,
     life:'ウォームアップと練習後のケアを続け、翌朝の痛みが2以下なら次の段階へ進めます。'};
 }
+
+// Recovery roadmap: phase is derived from the worst pain across active
+// injuries and how many consecutive days pain has stayed low. Worsening
+// pain automatically drops the phase back. The daily menu combines the
+// phase with body battery and the weakest recent evaluation.
+function recoveryPhase(active,allLogs){
+  const t=today();
+  const byDate={};
+  allLogs.forEach(l=>{if(l.pain!=null)(byDate[l.date]=byDate[l.date]||{})[l.injuryId]=l});
+  const worstOn=ds=>{
+    const logs=active.map(inj=>byDate[ds]?.[inj.id]).filter(Boolean);
+    if(!logs.length)return null;
+    return{max:Math.max(...logs.map(l=>l.pain)),swell:logs.some(l=>l.swell),count:logs.length};
+  };
+  const todayW=worstOn(t);
+  const streakLow=limit=>{
+    let n=0;
+    for(let i=todayW?0:1;i<30;i++){
+      const w=worstOn(shiftD(t,-i));
+      if(w&&w.max<=limit&&!w.swell)n++;else break;
+    }
+    return n;
+  };
+  const low2=streakLow(2),low1=streakLow(1);
+  const latest=todayW||worstOn(shiftD(t,-1));
+  if(!latest)return null;
+  let phase,next;
+  if(latest.max>=6||latest.swell){phase=1;next='痛み5以下・腫れなしでフェーズ2へ';}
+  else if(latest.max>=3){phase=2;next=`痛み2以下が3日続いたらフェーズ3へ（現在 ${Math.min(low2,3)}/3日）`;}
+  else if(low1>=3){phase=4;next='痛み1以下を維持できれば通常練習を継続。ジャンプ系は最後に戻す';}
+  else{phase=3;next=`痛み1以下が3日続いたらフェーズ4へ（現在 ${Math.min(low1,3)}/3日）`;}
+  const names={1:'フェーズ1 回復期',2:'フェーズ2 制限付き練習期',3:'フェーズ3 復帰準備期',4:'フェーズ4 通常練習期'};
+  return{phase,name:names[phase],next,low1,low2,worst:latest.max};
+}
+function recoveryMenu(phase){
+  const bb=bodyBattery();
+  const light=bb&&bb.now<40;
+  const week=rows.training.filter(r=>r.date&&diff(r.date,today())<7&&r.stat!='予定'&&r.stat!='中止');
+  const weak=EVAL_FIELDS.map(([k,label])=>{
+    const v=week.filter(r=>r[k]!=null).map(r=>r[k]);
+    return v.length?{k,label,cur:avg(v)}:null;
+  }).filter(Boolean).sort((a,b)=>a.cur-b.cur)[0];
+  const weakDrill=weak&&weak.cur<=3.5?`弱点の${weak.label}（平均${weak.cur.toFixed(1)}/5）は、負荷の低い形で10分だけ意識しましょう。`:'';
+  const menus={
+    1:'今日のメニュー案：コート練習は休止。冷却・ストレッチ・痛みの出ない体幹補強を15分程度。',
+    2:'今日のメニュー案：基礎打ち20分 → ハーフコートのドライブ／プッシュ15分 → サーブ・レシーブ精度10分 → 補強10分。ジャンプと深いランジは休止。',
+    3:'今日のメニュー案：基礎打ち15分 → 全面フットワーク（浅め）10分 → 半面ゲーム形式15分 → 補強10分。痛みが出たら即中止。',
+    4:'今日のメニュー案：通常メニューでOK。ジャンプ系は量を半分から戻し、翌朝の痛みを確認しましょう。',
+  };
+  return menus[phase]+(light?' ボディーバッテリーが低めなので、全体を2割ほど軽くしましょう。':'')+(weakDrill?' '+weakDrill:'');
+}
+
 function injuryCareCard(){
   const t=today();
   const injuries=getSet('injuries',[]);
@@ -997,7 +1049,7 @@ function injuryCareCard(){
   const adv=injuryAdvice(active,todayLogs);
   const rowsHtml=active.map(inj=>{
     const log=todayLogs[inj.id],sig=injurySignal(log);
-    const trend=allLogs.filter(l=>l.injuryId==inj.id&&diff(l.date,t)<7&&l.pain!=null)
+    const trend=allLogs.filter(l=>l.injuryId==inj.id&&diff(l.date,t)<14&&l.pain!=null)
       .sort((a,b)=>a.date.localeCompare(b.date));
     const prev=trend.filter(l=>l.date<t).slice(-1)[0];
     const worse=log&&prev&&log.pain>prev.pain;
@@ -1008,7 +1060,7 @@ function injuryCareCard(){
         ${worse?'<span class=badge loss>前回より悪化</span>':''}
         <button type=button class="s xs" data-a=injdone data-id="${esc(inj.id)}">回復済みにする</button>
       </div>
-      <div class=mu style="margin:4px 0">今日の痛み（0〜10）${trend.length?`｜直近7日：${trend.map(l=>`${l.date.slice(5)}:${l.pain}`).join(' → ')}`:''}</div>
+      <div class=mu style="margin:4px 0">今日の痛み（0〜10）${trend.length?`｜直近14日：${trend.map(l=>`${l.date.slice(5)}:${l.pain}`).join(' → ')}`:''}</div>
       <div style="display:flex;gap:3px;flex-wrap:wrap">${Array.from({length:11},(_,n)=>
         `<button type=button class="xs${log&&log.pain==n?'':' s'}" data-a=injpain data-id="${esc(inj.id)}" data-n=${n}>${n}</button>`).join('')}
         <button type=button class="xs${log&&log.stiff?'':' s'}" data-a=injflag data-id="${esc(inj.id)}" data-k=stiff>朝のこわばり${log&&log.stiff?' ✓':''}</button>
@@ -1022,6 +1074,7 @@ function injuryCareCard(){
       <button type=button class="s xs" data-a=injadd>＋部位を追加</button>
     </div>
     ${active.length?rowsHtml:'<div class=mu style="margin-top:6px">現在管理中の怪我はありません。痛みが出たら「＋部位を追加」から登録できます。</div>'}
+    ${(()=>{const rp=active.length?recoveryPhase(active,allLogs):null;return rp?`<div style="margin-top:8px"><b>完治ロードマップ：${rp.name}</b><div class=mu>次の条件：${rp.next}</div><div>${recoveryMenu(rp.phase)}</div></div>`:''})()}
     ${adv?`<div style="margin-top:8px"><b>今日のおすすめ</b><div>${adv.practice}</div><div>${adv.avoid}</div><div>${adv.life}</div></div>`
       :active.length?'<div class=mu style="margin-top:6px">今日の痛みを記録すると、おすすめ練習・取らない球・過ごし方を表示します。</div>':''}
     <div class=mu style="margin-top:6px">医療的な診断ではありません。強い痛み・腫れ・引っかかりが続く場合は整形外科や理学療法士に相談してください。</div>
