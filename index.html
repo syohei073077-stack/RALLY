@@ -407,7 +407,7 @@ const PTS_QUICK_21=['21-15','21-17','21-18','21-19','19-21','18-21','17-21','15-
 
 const S={
   daily:{f:[D,G('sleepQ','睡眠満足度'),B('fatigue','疲労度'),B('sore','筋肉痛'),G('mot','モチベーション'),G('light','身体の軽さ'),N('wt','体重kg',30,150),TA('memo','メモ')]},
-  training:{f:[D,O('kind','種類',KINDS),O('stat','状況',['予定','実施','中止']),T('circle','サークル名'),T('place','場所'),TM('start','開始'),TM('end','終了'),O('theme','テーマ',THEMES),NI('min','練習時間分',0,600),N('rpe','練習強度',1,10,1,'r'),G('foot','フットワーク'),G('smash','スマッシュ'),G('recv','レシーブ'),G('focus','集中力'),G('late','後半パフォーマンス'),G('sat','満足度'),B('tfat','練習後の疲労度'),TA('memo','メモ')]},
+  training:{f:[D,O('kind','種類',KINDS),O('stat','状況',['予定','実施','中止']),T('circle','サークル名'),T('place','場所'),TM('start','開始'),TM('end','終了'),O('theme','テーマ',THEMES),NI('min','練習時間分',0,600),N('rpe','練習強度',1,10,1,'r'),G('foot','フットワーク'),G('smash','スマッシュ'),G('pin','ピン'),G('serve','サーブ'),G('serveRecv','サーブレシーブ'),G('clear','クリア'),G('drive','ドライブ'),G('smashRecv','スマッシュレシーブ'),G('driveRecv','ドライブレシーブ'),G('cut','カット'),G('recv','レシーブ'),G('focus','集中力'),G('late','後半パフォーマンス'),G('sat','満足度'),B('tfat','練習後の疲労度'),TA('memo','メモ')]},
   nutrition:{f:[D,TM('time','時刻'),T('name','食事名'),NI('kcal','kcal',0,5000),N('p','タンパク質g',0,300),N('fat','脂質g',0,300),N('c','炭水化物g',0,800),NI('water','水分ml',0,5000),G('full','満腹感'),G('gut','胃腸の調子'),TA('memo','メモ')]},
   supplements:{f:[D,T('name','商品名'),T('maker','メーカー'),T('dose','摂取量'),O('timing','タイミング',['朝食後','運動前','運動中','運動後','夕食後','就寝前','その他']),T('ingr','成分'),T('amt','含有量'),T('purpose','目的'),O('taken','摂取',['した','忘れた'])]},
   goals:{f:[D,O('level','階層',GOAL_LV),T('title','目標'),NI('pct','達成率%',0,100)]},
@@ -796,16 +796,57 @@ function bodyBattery(){
 }
 
 
+
+// Latest practice end time on a date, from circles and training records.
+function practiceEnd(ds){
+  const ends=[];
+  occ(ds).forEach(c=>{if(c.end)ends.push(c.end)});
+  rows.training.filter(r=>r.date==ds&&r.end&&r.stat!='中止').forEach(r=>ends.push(r.end));
+  if(!ends.length)return null;
+  return ends.sort().slice(-1)[0];
+}
+// Realistic bedtime: late practice (e.g. ends 22:00) means bath/laundry/
+// stretching afterwards, so bedtime lands after midnight.
+function bedtimeAdvice(ds,targetH){
+  const end=practiceEnd(ds);
+  const toMin=hm=>{const[a,b]=hm.split(':').map(Number);return a*60+b};
+  const fmtMin=m=>`${Math.floor(m/60)%24}:${String(m%60).padStart(2,'0')}`;
+  if(end&&toMin(end)>=21*60){
+    const bed=toMin(end)+150; // 2.5h for bath, laundry, stretching
+    const sleepH=((7*60+1440-bed)/60).toFixed(1);
+    return{bed:fmtMin(bed),text:`${end}まで練習の日は、風呂・洗濯・ストレッチを済ませて<b>${fmtMin(bed)}までに就寝</b>（睡眠約${sleepH}時間）。不足分は翌日の昼寝や早めの就寝で補いましょう`};
+  }
+  const bed=7*60+1440-targetH*60;
+  return{bed:fmtMin(bed),text:`<b>${fmtMin(bed)}までに就寝</b>して睡眠${targetH}時間を確保しましょう`};
+}
+// Weakest / strongest shots from recent practice reflections.
+function shotFocus(){
+  const t=today();
+  const recent=rows.training.filter(r=>r.date&&diff(r.date,t)<21&&r.stat!='予定'&&r.stat!='中止');
+  const avgs=SHOT_FIELDS.map(([k,label])=>{
+    const vals=recent.filter(r=>r[k]!=null).map(r=>r[k]);
+    return vals.length?{k,label,avg:avg(vals),n:vals.length}:null;
+  }).filter(Boolean);
+  if(!avgs.length)return null;
+  const sorted=[...avgs].sort((a,b)=>a.avg-b.avg);
+  return{weak:sorted.slice(0,3),strong:sorted.slice(-1)[0],avgs};
+}
+function shotAdviceLine(){
+  const sf=shotFocus();
+  if(!sf)return '練習後にショット評価（スマッシュ・ピン・サーブ等）を付けると、配球の意識提案が具体的になります。';
+  const w=sf.weak[0];
+  let txt=`直近の反省では${w.label}（平均${w.avg.toFixed(1)}/5）が課題です。${EVAL_ADVICE[w.k]||''}`;
+  if(sf.strong&&sf.strong.avg>=4&&sf.strong.k!=w.k)txt+=`武器の${sf.strong.label}（平均${sf.strong.avg.toFixed(1)}/5）は本番でも積極的に狙いましょう。`;
+  return txt;
+}
+
 // Recovery guidance shown inside the Body Battery card.
 function recoveryTips(bb){
   const sleepPart=bb.parts.find(x=>x.label=='睡眠時間');
   const sleepH=sleepPart?parseFloat(sleepPart.detail):null;
   const targetH=bb.now<50?8.5:8;
-  const wakeH=7,bedTotal=wakeH+24-targetH;
-  const bedH=Math.floor(bedTotal)%24,bedM=Math.round((bedTotal%1)*60);
-  const bed=`${bedH}:${String(bedM).padStart(2,'0')}`;
   const tips=[];
-  tips.push(`今夜は<b>${bed}までに就寝</b>して睡眠${targetH}時間を確保しましょう${sleepH!=null&&sleepH<7?`（昨夜${sleepH}時間の不足分を取り戻すため）`:''}。`);
+  tips.push(`今夜は${bedtimeAdvice(today(),targetH).text}${sleepH!=null&&sleepH<7?`（昨夜${sleepH}時間の不足分を取り戻すため）`:''}。`);
   tips.push(bb.now<50
     ?'食事はタンパク質（肉・魚・卵・大豆）と炭水化物をしっかり。鉄分（赤身肉・ほうれん草）とビタミンCも回復を助けます。'
     :'食事はタンパク質と炭水化物のバランスを意識し、練習後は30分以内に補給しましょう。');
@@ -814,10 +855,10 @@ function recoveryTips(bb){
 }
 
 // One day of the countdown plan, by days remaining until the tournament.
-function countdownDay(left){
+function countdownDay(left,ds){
   if(left<=0)return{sleep:'大会当日。起床後は朝食と水分をしっかり、ウォームアップで身体を起こしましょう',food:'消化の良い炭水化物中心。試合間はおにぎり・バナナ・ゼリーで補給',load:'試合のみ。合間は身体を冷やさない'};
-  if(left==1)return{sleep:'睡眠8〜8.5時間。22:30までに就寝し、大会当日の起床時刻に合わせる',food:'炭水化物を多めに（ご飯・麺類）。脂っこいもの・生ものは避ける',load:'休養または軽い刺激のみ（基礎打ち30分以内、RPE3以下）'};
-  if(left==2)return{sleep:'睡眠8時間。23時までに就寝',food:'炭水化物＋タンパク質をしっかり。水分もこまめに',load:'軽めの調整練習（60分以内、RPE4以下）。新しいことは試さない'};
+  if(left==1){const end=ds?practiceEnd(ds):null;return{sleep:end?`睡眠8〜8.5時間が目標。${end}まで練習がある日なので軽めに切り上げて早めに帰り、${bedtimeAdvice(ds,8.5).bed}までに就寝`:'睡眠8〜8.5時間。22:30までに就寝し、大会当日の起床時刻に合わせる',food:'炭水化物を多めに（ご飯・麺類）。脂っこいもの・生ものは避ける',load:'休養または軽い刺激のみ（基礎打ち30分以内、RPE3以下）'};}
+  if(left==2)return{sleep:ds?bedtimeAdvice(ds,8).text.replace(/<[^>]+>/g,''):'睡眠8時間。23時までに就寝',food:'炭水化物＋タンパク質をしっかり。水分もこまめに',load:'軽めの調整練習（60分以内、RPE4以下）。新しいことは試さない'};
   if(left<=4)return{sleep:'睡眠7.5〜8時間。就寝時刻を大会前に合わせて固定していく',food:'タンパク質と炭水化物をバランスよく。鉄分・ビタミン類も意識',load:'練習量を減らし質を維持（通常の7割、RPE5以下）'};
   if(left<=7)return{sleep:'睡眠7.5〜8時間を安定させる',food:'通常食＋練習後のタンパク質補給を欠かさない',load:'試合特異的練習・負荷調整（通常通りだが前日比で急増させない）'};
   return{sleep:'睡眠7.5〜8時間を習慣化する',food:'バランスの良い食事で土台作り',load:'競技力向上・強化（通常練習）'};
@@ -827,15 +868,15 @@ function tournamentPlanCard(T){
   if(left<0)return '';
   const injuries=getSet('injuries',[]).filter(x=>x.status!='done');
   const rp=injuries.length?recoveryPhase(injuries,getSet('injuryLogs',[])):null;
-  const todayPlan=countdownDay(left);
+  const todayPlan=countdownDay(left,t);
   const open=planOpen.has(T.id);
   const rowsHtml=[];
   const span=Math.min(left,14);
   for(let i=0;i<=span;i++){
-    const ds=shiftD(t,i),l=left-i,d=countdownDay(l);
+    const ds=shiftD(t,i),l=left-i,d=countdownDay(l,ds);
     rowsHtml.push(`<div style="margin-top:6px;border-top:1px solid var(--bd);padding-top:6px">
       <b>${ds.slice(5)}（${'日月火水木金土'[new Date(ds+'T00:00:00').getDay()]}）${l==0?'・大会当日':`・あと${l}日`}</b>
-      <div>睡眠：${d.sleep}</div><div>食事：${d.food}</div><div>練習：${d.load}</div>
+      <div>睡眠：${d.sleep}</div><div>食事：${d.food}</div><div>練習：${d.load}</div>${(()=>{const sf=shotFocus();if(!sf||l==0)return '';const w=sf.weak[i%sf.weak.length];return `<div>ショット意識：${w.label}（平均${w.avg.toFixed(1)}/5）― ${EVAL_ADVICE[w.k]||''}</div>`})()}
     </div>`);
   }
   return `<div style="margin-top:8px">
@@ -844,6 +885,7 @@ function tournamentPlanCard(T){
       <button type=button class="s xs" data-a=togplan data-id="${esc(T.id)}">${open?'詳細を閉じる':'詳細を見る'}</button>
     </div>
     <div style="margin-top:4px">今日は睡眠：${todayPlan.sleep}。食事：${todayPlan.food}。練習：${todayPlan.load}。</div>
+    <div style="margin-top:4px"><b>配球・ショットの意識</b>：${shotAdviceLine()}</div>
     ${rp&&rp.phase<=2?`<div class=mu>怪我は${rp.name}のため、負荷はさらに抑えめに。痛みが悪化したら休養を優先してください。</div>`:''}
     ${open?rowsHtml.join('')+(left>14?'<div class=mu style="margin-top:6px">※詳細は大会14日前から表示します</div>':''):''}
   </div>`;
@@ -913,7 +955,8 @@ const suppCatButtons=(list,dateAttr='')=>{
 // Reads today's / this week's training evaluations and memos, daily
 // condition and workload, then writes a short summary + advice. Everything
 // stays on-device; no record leaves the browser.
-const EVAL_FIELDS=[['foot','フットワーク'],['smash','スマッシュ'],['recv','レシーブ'],['focus','集中力'],['late','後半パフォーマンス'],['sat','満足度']];
+const EVAL_FIELDS=[['foot','フットワーク'],['smash','スマッシュ'],['pin','ピン'],['serve','サーブ'],['serveRecv','サーブレシーブ'],['clear','クリア'],['drive','ドライブ'],['smashRecv','スマッシュレシーブ'],['driveRecv','ドライブレシーブ'],['cut','カット'],['recv','レシーブ'],['focus','集中力'],['late','後半パフォーマンス'],['sat','満足度']];
+const SHOT_FIELDS=[['smash','スマッシュ'],['pin','ピン'],['serve','サーブ'],['serveRecv','サーブレシーブ'],['clear','クリア'],['drive','ドライブ'],['smashRecv','スマッシュレシーブ'],['driveRecv','ドライブレシーブ'],['cut','カット']];
 const EVAL_ADVICE={
   foot:'フットワークは、6点移動を短いセットで質を落とさず繰り返す練習が効きます。',
   smash:'スマッシュは、打点の高さと体重移動を意識した半面スマッシュ→前衛連動がおすすめです。',
@@ -921,6 +964,14 @@ const EVAL_ADVICE={
   focus:'集中力は、1ラリーごとに「次の1本の狙い」を決めるルーティンで安定します。',
   late:'後半の落ち込みは、序盤のペース配分とラリー間の呼吸・水分補給で改善できます。',
   sat:'満足度が伸び悩むときは、テーマを1つに絞って「できた感覚」を持ち帰る練習にしましょう。',
+  pin:'ピンは振らずに置く意識で。ラケットを立てて面を向け、当てるだけ。アウトを減らせば後衛のスマッシュがもっと活きます。',
+  serve:'サーブは低く短く、相手のサーブレシーブを浮かせる精度を。後衛特化の展開はサーブから始まります。',
+  serveRecv:'サーブレシーブは早い詰めが武器。プッシュとドライブで前を取って、連続スマッシュにつなげましょう。',
+  clear:'クリアは高く奥まで。守勢をリセットして後衛の形に戻すための球として使いましょう。',
+  drive:'ドライブは身体の前でコンパクトに。ドライブ合戦で押し勝てば前衛が仕留められます。',
+  smashRecv:'スマッシュレシーブはラケットを前に置いてブロックとドライブ返球を使い分けましょう。',
+  driveRecv:'ドライブレシーブは振り回されず、面を向けて前へ返す意識で。',
+  cut:'カットはスマッシュと同じフォームで落とす。連続スマッシュの合間に混ぜると相手の足が止まります。',
 };
 
 // Today's practice mindset from sleep, body battery and injury state,
@@ -946,7 +997,8 @@ function coachMindset(){
     else if(bb&&bb.now>=70)msgs.push(`睡眠もボディーバッテリー（${bb.now}）も良好です。今日は攻めの日です。スマッシュの本数を増やし、後半まで強度を保つ意識でいきましょう。`);
     else msgs.push('コンディションはまずまずです。テーマを1つ決めて、ラリーの組み立てを意識して練習しましょう。');
   }
-  return msgs.slice(0,2).join('');
+  msgs.push(shotAdviceLine());
+  return msgs.slice(0,3).join('');
 }
 
 function coachCommentCard(){
