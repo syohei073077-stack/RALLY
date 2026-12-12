@@ -533,6 +533,7 @@ let tab='home',edit=null,editPhoto=null,editMatches=[],editDrawPhotos=[];
 let per=30,rows={},mo=today().slice(0,7),selD=today(),qFilter='',showLim=50;
 let homeCalOpen=true,subCalOpen=false,goalTreeMode=true,hideSpotlight=false;
 let homeCheckOpen=false,homeCoachOpen=false;
+const planOpen=new Set();
 let cxKey='daily:sleepH',cyKey='training:late',cLag=0;
 let XP=[],CP=[],tcxAutoRpe=true,csvOverwrite=false;
 
@@ -794,6 +795,60 @@ function bodyBattery(){
     hasSubjective:subj.length>0||L.sleepQ!=null};
 }
 
+
+// Recovery guidance shown inside the Body Battery card.
+function recoveryTips(bb){
+  const sleepPart=bb.parts.find(x=>x.label=='睡眠時間');
+  const sleepH=sleepPart?parseFloat(sleepPart.detail):null;
+  const targetH=bb.now<50?8.5:8;
+  const wakeH=7,bedTotal=wakeH+24-targetH;
+  const bedH=Math.floor(bedTotal)%24,bedM=Math.round((bedTotal%1)*60);
+  const bed=`${bedH}:${String(bedM).padStart(2,'0')}`;
+  const tips=[];
+  tips.push(`今夜は<b>${bed}までに就寝</b>して睡眠${targetH}時間を確保しましょう${sleepH!=null&&sleepH<7?`（昨夜${sleepH}時間の不足分を取り戻すため）`:''}。`);
+  tips.push(bb.now<50
+    ?'食事はタンパク質（肉・魚・卵・大豆）と炭水化物をしっかり。鉄分（赤身肉・ほうれん草）とビタミンCも回復を助けます。'
+    :'食事はタンパク質と炭水化物のバランスを意識し、練習後は30分以内に補給しましょう。');
+  tips.push('睡眠の妨げ：就寝1時間前のスマホ・強い光、夕方以降のカフェイン、飲酒、寝る直前の激しい運動と熱い風呂は避けましょう。');
+  return `<div style="margin-top:8px;border-top:1px solid var(--bd);padding-top:6px"><b>回復のために</b><ul style="margin:4px 0 0;padding-left:18px">${tips.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
+}
+
+// One day of the countdown plan, by days remaining until the tournament.
+function countdownDay(left){
+  if(left<=0)return{sleep:'大会当日。起床後は朝食と水分をしっかり、ウォームアップで身体を起こしましょう',food:'消化の良い炭水化物中心。試合間はおにぎり・バナナ・ゼリーで補給',load:'試合のみ。合間は身体を冷やさない'};
+  if(left==1)return{sleep:'睡眠8〜8.5時間。22:30までに就寝し、大会当日の起床時刻に合わせる',food:'炭水化物を多めに（ご飯・麺類）。脂っこいもの・生ものは避ける',load:'休養または軽い刺激のみ（基礎打ち30分以内、RPE3以下）'};
+  if(left==2)return{sleep:'睡眠8時間。23時までに就寝',food:'炭水化物＋タンパク質をしっかり。水分もこまめに',load:'軽めの調整練習（60分以内、RPE4以下）。新しいことは試さない'};
+  if(left<=4)return{sleep:'睡眠7.5〜8時間。就寝時刻を大会前に合わせて固定していく',food:'タンパク質と炭水化物をバランスよく。鉄分・ビタミン類も意識',load:'練習量を減らし質を維持（通常の7割、RPE5以下）'};
+  if(left<=7)return{sleep:'睡眠7.5〜8時間を安定させる',food:'通常食＋練習後のタンパク質補給を欠かさない',load:'試合特異的練習・負荷調整（通常通りだが前日比で急増させない）'};
+  return{sleep:'睡眠7.5〜8時間を習慣化する',food:'バランスの良い食事で土台作り',load:'競技力向上・強化（通常練習）'};
+}
+function tournamentPlanCard(T){
+  const t=today(),left=diff(t,T.date);
+  if(left<0)return '';
+  const injuries=getSet('injuries',[]).filter(x=>x.status!='done');
+  const rp=injuries.length?recoveryPhase(injuries,getSet('injuryLogs',[])):null;
+  const todayPlan=countdownDay(left);
+  const open=planOpen.has(T.id);
+  const rowsHtml=[];
+  const span=Math.min(left,14);
+  for(let i=0;i<=span;i++){
+    const ds=shiftD(t,i),l=left-i,d=countdownDay(l);
+    rowsHtml.push(`<div style="margin-top:6px;border-top:1px solid var(--bd);padding-top:6px">
+      <b>${ds.slice(5)}（${'日月火水木金土'[new Date(ds+'T00:00:00').getDay()]}）${l==0?'・大会当日':`・あと${l}日`}</b>
+      <div>睡眠：${d.sleep}</div><div>食事：${d.food}</div><div>練習：${d.load}</div>
+    </div>`);
+  }
+  return `<div style="margin-top:8px">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+      <b>大会まであと${left}日・逆算プラン</b>
+      <button type=button class="s xs" data-a=togplan data-id="${esc(T.id)}">${open?'詳細を閉じる':'詳細を見る'}</button>
+    </div>
+    <div style="margin-top:4px">今日は睡眠：${todayPlan.sleep}。食事：${todayPlan.food}。練習：${todayPlan.load}。</div>
+    ${rp&&rp.phase<=2?`<div class=mu>怪我は${rp.name}のため、負荷はさらに抑えめに。痛みが悪化したら休養を優先してください。</div>`:''}
+    ${open?rowsHtml.join('')+(left>14?'<div class=mu style="margin-top:6px">※詳細は大会14日前から表示します</div>':''):''}
+  </div>`;
+}
+
 function bodyBatteryCard(){
   const bb=bodyBattery();
   if(!bb)return `<div class=card><div class=mu>ボディーバッテリー（体力・独自推定）</div><div class=big>同期待ち</div><div class=mu>睡眠データが同期されると、ヘルスケア情報を元に自動で計算します。</div></div>`;
@@ -811,6 +866,7 @@ function bodyBatteryCard(){
     <div class=mu style="margin-top:6px">${bb.parts.map(x=>`${x.label} ${x.detail}（${Math.round(x.score)}点）`).join('・')}${bb.adjWhy.length?`｜${bb.adjWhy.join('・')}`:''}</div>
     <div style="margin-top:4px">${bb.advice}</div>
     ${bb.hasSubjective?'':'<div class=mu style="margin-top:4px">体調タブで疲労度などを入力すると、主観コンディションも反映されます。</div>'}
+    ${recoveryTips(bb)}
   </div>`;
 }
 
@@ -1209,7 +1265,7 @@ function home(){
   homeCheckCard(t)+
   coachCommentCard()+
   backupBanner()+
-  `<div class=card><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><div><div class=mu>次の大会 ${T&&getSet('showBunny',true)?`<span class=cheer-chip style="margin-left:4px">${bunTag('peek',18,'うさぎ')} がんばれ！</span>`:''}</div>${T?`<b>${esc(T.name)}</b>${T.event?`（${esc(T.event)}）`:''} まであと <b>${dn}</b> 日<br><span class=mu>期分け：${phase(dn)}</span>`:'大会が未登録です'}</div><div>${T?`<button class="s xs" data-a=gotrn data-d=${T.date}>詳細を見る</button>`:`<button class="s xs" data-a=go data-t=tournaments>大会を登録</button>`}</div></div></div>`+
+  `<div class=card><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><div><div class=mu>次の大会 ${T&&getSet('showBunny',true)?`<span class=cheer-chip style="margin-left:4px">${bunTag('peek',18,'うさぎ')} がんばれ！</span>`:''}</div>${T?`<b>${esc(T.name)}</b>${T.event?`（${esc(T.event)}）`:''} まであと <b>${dn}</b> 日<br><span class=mu>期分け：${phase(dn)}</span>`:'大会が未登録です'}</div><div>${T?`<button class="s xs" data-a=gotrn data-d=${T.date}>詳細を見る</button>`:`<button class="s xs" data-a=go data-t=tournaments>大会を登録</button>`}</div></div>${T?tournamentPlanCard(T):''}</div>`+
   (homeCalOpen?cal(true):`<div class=card style="display:flex;justify-content:space-between;align-items:center"><b>📅 統合カレンダー</b><button class="s xs" data-a=toghcal>カレンダーを開く</button></div>`)+
   `<div class=card>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
@@ -2736,6 +2792,8 @@ function ptView(){
       <button type=button class="${tab=='training'?'':'s'}" data-a=ptmode data-m=training>🏸 練習記録・一覧 (${rows.training.length})</button>
       <button type=button class="${tab=='tournaments'?'':'s'}" data-a=ptmode data-m=tournaments>🏆 大会記録・一覧 (${rows.tournaments.length})</button>
     </div>`+
+    (tab=='tournaments'?rows.tournaments.filter(x=>x.date>=today()).sort((a,b)=>a.date.localeCompare(b.date))
+      .map(T=>`<div class=card><b>🏆 ${esc(T.name)}</b> <span class=mu>${T.date}${T.event?`・${esc(T.event)}`:''}</span>${tournamentPlanCard(T)}</div>`).join(''):'')+
     crud(true);
 }
 
@@ -3835,7 +3893,18 @@ document.addEventListener('click',async e=>{
     await del(tab,d.id);
   }
   else if(a=='per')per=+d.n;
-  else if(a=='adopt'){tab='training';edit=JSON.parse(d.v);editPhoto=null}
+  else if(a=='togplan'){planOpen.has(d.id)?planOpen.delete(d.id):planOpen.add(d.id)}
+  else if(a=='adopt'){
+    const prop=JSON.parse(d.v),t=today();
+    const existing=rows.training.filter(r=>r.date==t&&r.stat!='中止')
+      .sort((a,b)=>(a.stat=='予定'?0:1)-(b.stat=='予定'?0:1))[0];
+    const circle=occ(t)[0];
+    tab='training';editPhoto=null;
+    if(existing)edit={...existing,theme:prop.theme,rpe:prop.rpe,min:prop.min};
+    else if(circle)edit={date:t,kind:'通常練習',stat:'予定',circle:circle.name,place:circle.place||null,start:circle.start||null,end:circle.end||null,theme:prop.theme,rpe:prop.rpe,min:prop.min};
+    else edit=prop;
+    toast(existing?'今日の練習を変更画面で開きました':circle?`今日の定期「${circle.name}」の変更画面を開きました`:'今日の練習として開きました');
+  }
   else if(a=='theme'){const th=themes().slice(),i=new Date().getDay(),v=await dlg('今日のテーマ',th[i],allThemeOptions());if(!v)return;th[i]=v;await setSet('theme',th)}
   else if(a=='wtheme'){openWeeklyThemesModal();return}
   else if(a=='toghcal'){homeCalOpen=!homeCalOpen}
