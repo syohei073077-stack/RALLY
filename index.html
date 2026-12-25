@@ -3797,7 +3797,7 @@ async function healthSync(manual){
 }
 
 // ---- Training summary sync (encrypted, read-only display) ----
-// Daily summary (achievement rate, streak, knee/hip pain, night routine,
+// Daily summary (achievement rate, streak, level/XP/badges, knee/hip pain,
 // training done) from the recovery app, encrypted the same way as the health
 // payload and placed as training.enc.json on the data branch. Decrypted with
 // the same device private key; only the summary is cached on this device
@@ -3816,7 +3816,14 @@ function tsSanitize(payload){
     kneePain:num(r.kneePain,0,10),hipPain:num(r.hipPain,0,10),
     nightDone:!!r.nightDone,trainingDone:!!r.trainingDone
   })).sort((a,b)=>a.date.localeCompare(b.date)).slice(-120);
-  return rows.length?{generatedAt:payload.generatedAt||null,streak:num(payload.streak,0,9999),rows}:null;
+  if(!rows.length)return null;
+  return {generatedAt:payload.generatedAt||null,streak:num(payload.streak,0,9999),
+    xp:num(payload.xp,0,9999999),level:num(payload.level,1,999),
+    levelName:typeof payload.levelName=='string'?payload.levelName.slice(0,40):null,
+    xpToNextLevel:num(payload.xpToNextLevel,0,9999999),
+    xpInLevel:num(payload.xpInLevel,0,9999999),xpLevelSpan:num(payload.xpLevelSpan,0,9999999),
+    badgesEarned:num(payload.badgesEarned,0,999),badgesTotal:num(payload.badgesTotal,0,999),
+    rows};
 }
 async function trainingSync(manual){
   if(tsBusy)return;tsBusy=true;
@@ -3850,11 +3857,21 @@ function trainingSummaryCard(){
   const rows=tsData.rows.filter(r=>r.date<=t);
   const latest=rows[rows.length-1];
   if(!latest)return `<div class=card><b>🏋️ トレーニング実績</b><div class=mu style="margin-top:4px">未同期です。毎朝の自動同期で完治アプリの実績が反映されます。</div></div>`;
+  const lv=tsData.level!=null?tsData:null;
+  const xpPct=lv&&lv.xpLevelSpan>0&&lv.xpInLevel!=null?Math.max(0,Math.min(100,Math.round(lv.xpInLevel/lv.xpLevelSpan*100))):null;
+  const lvHtml=lv?`<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:2px">
+      <b style="font-size:18px">Lv.${lv.level}${lv.levelName?' '+esc(lv.levelName):''}</b>
+      ${lv.badgesEarned!=null?`<span class="badge ok">🏅 ${lv.badgesEarned}${lv.badgesTotal!=null?'/'+lv.badgesTotal:''}</span>`:''}
+      ${lv.xp!=null?`<span class=mu>${lv.xp} XP</span>`:''}
+    </div>
+    ${xpPct!=null?`<div class=pbar><i style="width:${xpPct}%"></i></div>`:''}
+    ${lv.xpToNextLevel!=null?`<div class=mu>${lv.xpToNextLevel>0?`あと ${lv.xpToNextLevel} XP でレベルアップ`:'最大レベル到達🎉'}</div>`:''}`:'';
   const pain=[latest.kneePain!=null?`左膝 ${latest.kneePain}/10`:null,latest.hipPain!=null?`右股関節 ${latest.hipPain}/10`:null].filter(Boolean).join('・');
   const week=rows.slice(-7).map(r=>`${+r.date.slice(5,7)}/${+r.date.slice(8,10)} ${r.rate!=null?r.rate+'%':'-'}`).join('　');
   return `<div class=card>
-    <h3><span>🏋️ トレーニング実績</span>${tsData.streak!=null?`<span class="badge ${tsData.streak>0?'ok':''}">連続 ${tsData.streak}日</span>`:''}</h3>
-    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+    <h3><span>🏋️ トレーニング実績</span>${tsData.streak!=null?`<span class="badge ${tsData.streak>0?'ok':''}">🔥 ${tsData.streak}日連続</span>`:''}</h3>
+    ${lvHtml}
+    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:6px">
       <b style="font-size:26px">${latest.rate!=null?latest.rate+'%':'-'}</b>
       <span class=mu>${latest.date==t?'今日':latest.date}の達成率${latest.total!=null?`（${latest.done||0}/${latest.total}項目）`:''}</span>
     </div>
