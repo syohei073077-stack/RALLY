@@ -408,7 +408,7 @@ const S={
   nutrition:{f:[D,TM('time','時刻'),T('name','食事名'),NI('kcal','kcal',0,5000),N('p','タンパク質g',0,300),N('fat','脂質g',0,300),N('c','炭水化物g',0,800),NI('water','水分ml',0,5000),G('full','満腹感'),G('gut','胃腸の調子'),TA('memo','メモ')]},
   supplements:{f:[D,T('name','商品名'),T('maker','メーカー'),T('dose','摂取量'),O('timing','タイミング',['朝食後','運動前','運動中','運動後','夕食後','就寝前','その他']),T('ingr','成分'),T('amt','含有量'),T('purpose','目的'),O('taken','摂取',['した','忘れた'])]},
   goals:{f:[D,O('level','階層',GOAL_LV),T('title','目標'),NI('pct','達成率%',0,100)]},
-  tournaments:{f:[D,T('name','大会名'),O('event','種目',['シングルス','ダブルス','ミックス','団体戦（3複）','団体戦（2複1単）','その他']),T('place','開催場所'),O('imp','重要度',['高','中','低']),T('goal','目標'),T('result','最終結果（自動集計可）'),T('opp','代表対戦相手（単一記録用）'),O('score','代表スコア（単一記録用）',['2-0','2-1','1-2','0-2']),TA('memo','振り返り')]},
+  tournaments:{f:[D,T('name','大会名'),O('event','種目',['シングルス','ダブルス','ミックス','団体戦（3複）','団体戦（2複1単）','その他']),T('partner','ペア名'),T('place','開催場所'),O('imp','重要度',['高','中','低']),T('goal','目標'),T('result','最終結果（自動集計可）'),T('opp','代表対戦相手（単一記録用）'),O('score','代表スコア（単一記録用）',['2-0','2-1','1-2','0-2']),TA('memo','振り返り')]},
   reviews:{f:[D,O('kind','種類',['週次','月次','大会後','年間']),TA('memo','内容')]},
   circles:{f:[['date','開始日','d'],OD('to','終了日（空欄可）'),T('name','サークル名'),O('dow','曜日',['日','月','火','水','木','金','土']),TM('start','開始'),TM('end','終了'),T('place','場所'),O('theme','基本テーマ',THEMES),O('every','頻度',['毎週','隔週']),O('on','状態',['有効','無効'])]}
 };
@@ -1023,7 +1023,7 @@ function tournamentPlanCard(T){
   if(left<0)return '';
   const open=planOpen.has(T.id);
   const head=`<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
-      <span style="display:inline-flex;align-items:center;gap:6px">${bunTag('flag',40,'応援うさぎ')}<b>${esc(T.name)}${T.event?`（${esc(T.event)}）`:''} まであと${left}日</b></span>
+      <span style="display:inline-flex;align-items:center;gap:6px">${bunTag('flag',40,'応援うさぎ')}<b>${esc(T.name)}${T.event?`（${esc(T.event)}）`:''}${T.partner?` ペア：${esc(T.partner)}`:''} まであと${left}日</b></span>
       <button type=button class="s xs" data-a=togplan data-id="${esc(T.id)}">${open?'詳細を閉じる':'詳細を見る'}</button>
     </div>`;
   if(!open)return `<div style="margin-top:8px">${head}</div>`;
@@ -1687,6 +1687,10 @@ const inp=(f,v)=>{
   const[k,,t,a,b,st,kd]=f;
   if(t=='ta')return `<textarea data-k=${k} rows=4>${esc(v??'')}</textarea>`;
   if(tab=='nutrition'&&k=='name')return `<input data-k=name list=foodOpts placeholder="例：カレーライス / おにぎり2個 サラダチキン / 唐揚げ定食" value="${esc(v??'')}">`;
+  if(tab=='tournaments'&&k=='partner'){
+    const opts=[...new Set(rows.tournaments.map(x=>x.partner).filter(Boolean))];
+    return `<input data-k=partner list=partnerOpts placeholder="ペアの名前（任意）" value="${esc(v??'')}"><datalist id=partnerOpts>${opts.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`;
+  }
   if(tab=='tournaments'&&k=='result'){
     const opts=RESULT_OPTS;
     return `<input data-k=result list=resultOpts placeholder="候補から選択または自由入力" value="${esc(v??'')}">`+
@@ -1829,7 +1833,7 @@ function dayEventsForCal(ds,allCats){
   rows.tournaments.filter(r=>r.date==ds).forEach(r=>{
     evs.push({
       col:'#ff5f85',title:r.name||'大会',
-      sub:[r.event,r.place,r.result].filter(Boolean).join('・'),
+      sub:[r.event,r.partner?'ペア：'+r.partner:'',r.place,r.result].filter(Boolean).join('・'),
       kind:'trn',id:r.id,raw:r
     });
   });
@@ -1967,7 +1971,7 @@ function cal(inHome=false){
           const r=ev.raw,gUrl=gcalTemplateUrl(r.title,r.date,r.endDate,r.start,r.end,r.place,r.memo);
           btns=`<button type=button class="s xs" data-a=caleved data-id="${esc(ev.id)}">編集</button><button type=button class="s xs" data-a=calevdel data-id="${esc(ev.id)}">削除</button><a class=mu style="font-size:11px;margin-left:2px" href="${esc(gUrl)}" target=_blank rel=noopener>G追加↗</a>`;
         }else if(ev.kind=='trn'){
-          const r=ev.raw,gUrl=gcalTemplateUrl(`【大会】${r.name||'大会'}`,r.date,r.date,'','',r.place,[r.event,r.goal,r.result].filter(Boolean).join(' / '));
+          const r=ev.raw,gUrl=gcalTemplateUrl(`【大会】${r.name||'大会'}`,r.date,r.date,'','',r.place,[r.event,r.partner?'ペア：'+r.partner:'',r.goal,r.result].filter(Boolean).join(' / '));
           btns=`<button type=button class=xs data-a=gotrn data-d=${selD}>詳細</button><a class=mu style="font-size:11px;margin-left:4px" href="${esc(gUrl)}" target=_blank rel=noopener>G追加↗</a>`;
         }else if(ev.kind=='circle'){
           const r=ev.raw,gUrl=gcalTemplateUrl(r.name,selD,selD,r.start,r.end,r.place,r.theme);
@@ -2121,7 +2125,7 @@ function exportCalendarICS(){
     lines.push('END:VEVENT');
   };
   getCalEvents().forEach(ev=>pushEv('ce_'+ev.id,ev.title,ev.date,ev.endDate,ev.start,ev.end,ev.place,ev.memo));
-  rows.tournaments.forEach(r=>pushEv('trn_'+r.id,`【大会】${r.name||'大会'}`,r.date,r.date,'','',r.place,[r.event,r.goal,r.result,r.memo].filter(Boolean).join('\n')));
+  rows.tournaments.forEach(r=>pushEv('trn_'+r.id,`【大会】${r.name||'大会'}`,r.date,r.date,'','',r.place,[r.event,r.partner?'ペア：'+r.partner:'',r.goal,r.result,r.memo].filter(Boolean).join('\n')));
   rows.training.filter(r=>r.stat!='中止').forEach(r=>pushEv('tr_'+r.id,r.circle||r.theme||r.kind||'練習',r.date,r.date,r.start,r.end,r.place,[r.kind,r.theme,r.min?`${r.min}分`:'',r.memo].filter(Boolean).join('\n')));
   lines.push('END:VCALENDAR');
   dl(lines.join('\r\n'),`rally-calendar-${today()}.ics`,'text/calendar;charset=utf-8');
@@ -2497,7 +2501,7 @@ function renderTopTournamentSpotlight(){
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px">
           <div>
             <b style="font-size:16px">${esc(r.name||'（大会名未入力）')}</b>
-            ${r.event?`<span class=badge>${esc(r.event)}</span>`:''}
+            ${r.event?`<span class=badge>${esc(r.event)}</span>`:''}${r.partner?`<span class=badge>ペア：${esc(r.partner)}</span>`:''}
             ${r.imp?`<span class=badge>重要度:${esc(r.imp)}</span>`:''}
             ${recSum?`<span class="badge ok">${esc(recSum)}</span>`:''}
           </div>
@@ -3155,7 +3159,7 @@ function renderTournamentItem(r){
   const isSel=selD&&r.date==selD;
   return `<div class=it style="${isSel?'border-left:4px solid var(--dg)':''}">
     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px">
-      <div><b>${esc(r.date)} ${esc(r.name||'（大会名未入力）')}</b>${r.event?`<span class=badge>${esc(r.event)}</span>`:''}${r.imp?`<span class=badge>重要度:${esc(r.imp)}</span>`:''}${Array.isArray(r.drawPhotos)&&r.drawPhotos.length?`<span class=badge>📋対戦表${r.drawPhotos.length}枚</span>`:''}</div>
+      <div><b>${esc(r.date)} ${esc(r.name||'（大会名未入力）')}</b>${r.event?`<span class=badge>${esc(r.event)}</span>`:''}${r.partner?`<span class=badge>ペア：${esc(r.partner)}</span>`:''}${r.imp?`<span class=badge>重要度:${esc(r.imp)}</span>`:''}${Array.isArray(r.drawPhotos)&&r.drawPhotos.length?`<span class=badge>📋対戦表${r.drawPhotos.length}枚</span>`:''}</div>
     </div>
     <button class="s xs" data-a=togtrndetail data-id="${esc(r.id)}">${trnDetailOpen.has(r.id)?'詳細を閉じる':'詳細を見る'}</button>
     ${trnDetailOpen.has(r.id)?`${renderDrawPhotosStrip(r)}
@@ -3208,7 +3212,7 @@ function dayDetailHtml(ds){
       ${r.video?`<div><a href="${esc(r.video)}" target=_blank rel=noopener>動画を開く</a></div>`:''}
       </div></div>`).join('')}
     ${trnsT.map(r=>`<div class=plan-sec><div class=plan-sec-h>${bunTag('flag',30,'旗うさぎ')}<span>大会：${esc(r.name||'')}</span></div>
-      <div class=plan-sec-b>${r.event?esc(r.event)+' ':''}${r.place?'＠'+esc(r.place):''}${r.result?`<div>結果：${esc(r.result)}</div>`:''}${renderMatchLinesHTML(Array.isArray(r.matches)?r.matches.filter(m=>m.round||m.opp||m.score):[])}${r.memo?`<div class=mu>${esc(r.memo)}</div>`:''}</div></div>`).join('')}
+      <div class=plan-sec-b>${r.event?esc(r.event)+' ':''}${r.partner?'ペア：'+esc(r.partner)+' ':''}${r.place?'＠'+esc(r.place):''}${r.result?`<div>結果：${esc(r.result)}</div>`:''}${renderMatchLinesHTML(Array.isArray(r.matches)?r.matches.filter(m=>m.round||m.opp||m.score):[])}${r.memo?`<div class=mu>${esc(r.memo)}</div>`:''}</div></div>`).join('')}
     ${nuts.length?`<div class=plan-sec><div class=plan-sec-h><span>食事</span></div><div class=plan-sec-b>${nuts.map(n=>`<div>${esc(n.time||'')} ${esc(n.name||'')} ${n.kcal?n.kcal+'kcal':''}</div>`).join('')}</div></div>`:''}
     ${!trns.length&&!trnsT.length&&!daily&&!nuts.length?'<div class=mu>この日の記録はありません</div>':''}
   </div>`;
