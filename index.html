@@ -1664,6 +1664,7 @@ function home(){
   bodyBatteryCard()+
   todayPlanCard(t)+
   homeCheckCard(t)+
+  trainingSummaryCard()+
   coachCommentCard()+
   backupBanner()+
   `<div class=card><div class=mu>直近1か月の大会</div>${(()=>{const list=rows.tournaments.filter(x=>x.date>=t&&diff(t,x.date)<=30).sort((a,b)=>a.date.localeCompare(b.date));return list.length?list.map(x=>tournamentPlanCard(x)).join(''):'<div style="margin-top:4px">直近1か月の大会はありません</div><button class="s xs" data-a=go data-t=tournaments>大会を登録</button>'})()}</div>`+
@@ -1859,6 +1860,17 @@ function dayEventsForCal(ds,allCats){
     const label=r.circle||(r.kind=='休養日'?'休養日':(r.theme?r.theme.replace(/・.*/,''):r.kind));
     evs.push({col,outl:isPlan,title:(isPlan?'':'✓')+label,sub:[r.kind,r.start&&r.end?`${r.start}〜${r.end}`:'',r.min?`${r.min}分`:'',r.place].filter(Boolean).join(' '),kind:'trn_log',id:r.id,raw:r});
   });
+  // 4b. Training summary synced from the recovery app (read-only display)
+  const tsRow=tsRowFor(ds);
+  if(tsRow&&(tsRow.rate!=null||tsRow.kneePain!=null||tsRow.hipPain!=null)){
+    evs.push({col:'#7c6cf0',title:`実績${tsRow.rate!=null?' '+tsRow.rate+'%':''}`,
+      sub:[tsRow.total!=null?`${tsRow.done||0}/${tsRow.total}項目`:null,
+        tsRow.kneePain!=null?`左膝${tsRow.kneePain}`:null,
+        tsRow.hipPain!=null?`右股関節${tsRow.hipPain}`:null,
+        tsRow.nightDone?'夜ルーティン✓':null,
+        tsRow.trainingDone?'トレーニング実施':null].filter(Boolean).join('・'),
+      kind:'tsum'});
+  }
   // 5. Japanese Holidays
   if(showHol){
     const hol=getJpHoliday(ds);
@@ -1953,6 +1965,7 @@ function cal(inHome=false){
       <span><i style="background:#ff5f85"></i>大会</span>
       <span><i style="background:#4bb8ff"></i>定期・予定</span>
       <span><i style="background:#4cd4a9"></i>実施済</span>
+      <span><i style="background:#7c6cf0"></i>トレーニング実績</span>
       ${showHol?'<span><i style="background:#4cd4a9"></i>祝日</span>':''}
       ${allCats?'<span><i style="background:#ff6da8"></i>体調</span><span><i style="background:#f5a64b"></i>食事</span>':''}
     </div>
@@ -3725,7 +3738,7 @@ async function hsGenerate(){
       const jwk=await crypto.subtle.exportKey('jwk',kp.privateKey);
       await hsPutKey({id:'main',privateJwk:jwk,publicKey:pub2,createdAt:Date.now()});
     }
-    localStorage.removeItem('rallyHealthSyncStatus');
+    localStorage.removeItem('rallyHealthSyncStatus');localStorage.removeItem('rallyTrainingSummary');tsData=null;
     toast('同期用鍵を生成しました。公開鍵をMuseへ送ってください');
   }catch(e){toast('鍵の生成に失敗しました')}
   updateHealthSyncUI();
@@ -3781,6 +3794,73 @@ async function healthSync(manual){
     try{localStorage.setItem('rallyHealthSyncStatus',JSON.stringify({at:Date.now(),error:true}))}catch(_){}
     if(manual)toast('自動同期できませんでした（データ未配置か通信エラー）');
   }finally{hsBusy=false;updateHealthSyncUI()}
+}
+
+// ---- Training summary sync (encrypted, read-only display) ----
+// Daily summary (achievement rate, streak, knee/hip pain, night routine,
+// training done) from the recovery app, encrypted the same way as the health
+// payload and placed as training.enc.json on the data branch. Decrypted with
+// the same device private key; only the summary is cached on this device
+// (localStorage, not part of the JSON backup). No records are written.
+const TS_URL='https://api.github.com/repos/syohei073077-stack/RALLY/contents/training.enc.json?ref=data';
+let tsBusy=false;
+let tsData=(()=>{try{return JSON.parse(localStorage.getItem('rallyTrainingSummary')||'null')}catch(e){return null}})();
+// The recovery app counts 0:00-3:59 as the previous day (Asia/Tokyo).
+const tsToday=()=>fmt(new Date(Date.now()-4*3600*1000));
+const tsRowFor=ds=>(tsData&&Array.isArray(tsData.rows))?tsData.rows.find(r=>r.date==ds)||null:null;
+function tsSanitize(payload){
+  if(!payload||!Array.isArray(payload.rows))return null;
+  const num=(v,lo,hi)=>v!=null&&isFinite(+v)&&+v>=lo&&+v<=hi?+v:null;
+  const rows=payload.rows.filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')).map(r=>({
+    date:r.date,rate:num(r.rate,0,100),done:num(r.done,0,999),total:num(r.total,0,999),
+    kneePain:num(r.kneePain,0,10),hipPain:num(r.hipPain,0,10),
+    nightDone:!!r.nightDone,trainingDone:!!r.trainingDone
+  })).sort((a,b)=>a.date.localeCompare(b.date)).slice(-120);
+  return rows.length?{generatedAt:payload.generatedAt||null,streak:num(payload.streak,0,9999),rows}:null;
+}
+async function trainingSync(manual){
+  if(tsBusy)return;tsBusy=true;
+  try{
+    const rec=await hsGetKey().catch(()=>null);
+    if(!rec)return;
+    const res=await fetch(TS_URL,{cache:'no-store',headers:{Accept:'application/vnd.github.raw+json'}});
+    if(!res.ok)throw new Error('fetch '+res.status);
+    const env=await res.json();
+    if(env.v!=1||env.alg!='RSA-OAEP-256+A256GCM')throw new Error('format');
+    const priv=await hsPrivateKey(rec);
+    const rawKey=await crypto.subtle.decrypt({name:'RSA-OAEP'},priv,hsB64ToBuf(env.key));
+    const aes=await crypto.subtle.importKey('raw',rawKey,{name:'AES-GCM'},false,['decrypt']);
+    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:hsB64ToBuf(env.iv)},aes,hsB64ToBuf(env.data));
+    const data=tsSanitize(JSON.parse(new TextDecoder().decode(plain)));
+    if(!data)throw new Error('payload');
+    const changed=!tsData||tsData.generatedAt!=data.generatedAt;
+    tsData=data;
+    try{localStorage.setItem('rallyTrainingSummary',JSON.stringify(data))}catch(e){}
+    if(changed&&tab=='home')await draw();
+    if(manual)toast('トレーニング実績を同期しました');
+  }catch(e){
+    // Not placed yet / offline: keep showing the cached summary, if any.
+    if(manual)toast('トレーニング実績は未同期です（データ未配置か通信エラー）');
+  }finally{tsBusy=false}
+}
+function trainingSummaryCard(){
+  if(!tsData||!tsData.rows.length)
+    return `<div class=card><b>🏋️ トレーニング実績</b><div class=mu style="margin-top:4px">未同期です。毎朝の自動同期で完治アプリの実績が反映されます。</div></div>`;
+  const t=tsToday();
+  const rows=tsData.rows.filter(r=>r.date<=t);
+  const latest=rows[rows.length-1];
+  if(!latest)return `<div class=card><b>🏋️ トレーニング実績</b><div class=mu style="margin-top:4px">未同期です。毎朝の自動同期で完治アプリの実績が反映されます。</div></div>`;
+  const pain=[latest.kneePain!=null?`左膝 ${latest.kneePain}/10`:null,latest.hipPain!=null?`右股関節 ${latest.hipPain}/10`:null].filter(Boolean).join('・');
+  const week=rows.slice(-7).map(r=>`${+r.date.slice(5,7)}/${+r.date.slice(8,10)} ${r.rate!=null?r.rate+'%':'-'}`).join('　');
+  return `<div class=card>
+    <h3><span>🏋️ トレーニング実績</span>${tsData.streak!=null?`<span class="badge ${tsData.streak>0?'ok':''}">連続 ${tsData.streak}日</span>`:''}</h3>
+    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+      <b style="font-size:26px">${latest.rate!=null?latest.rate+'%':'-'}</b>
+      <span class=mu>${latest.date==t?'今日':latest.date}の達成率${latest.total!=null?`（${latest.done||0}/${latest.total}項目）`:''}</span>
+    </div>
+    <div class=mu style="margin-top:4px">${[pain,latest.nightDone?'夜ルーティン✓':'夜ルーティン未完了',latest.trainingDone?'トレーニング実施':null].filter(Boolean).join('・')}</div>
+    <div class=mu style="margin-top:6px">直近7日：${week}</div>
+  </div>`;
 }
 
 async function updateHealthSyncUI(){
@@ -4419,9 +4499,9 @@ document.addEventListener('click',async e=>{
   else if(a=='xi'){await tcxImport();return}
   else if(a=='ci'){await execCsvImport();return}
   else if(a=='hsgen'){await hsGenerate();return}
-  else if(a=='hssync'){await healthSync(true);return}
+  else if(a=='hssync'){await healthSync(true);await trainingSync(true);return}
   else if(a=='hscopy'){const t=$('#hsPub');try{await navigator.clipboard.writeText(t.value);toast('公開鍵をコピーしました')}catch(e){t.select();toast('公開鍵を選択しました。コピーしてください')}return}
-  else if(a=='hsdel'){if(await dlg('同期用鍵を削除しますか？\n削除後は自動同期できなくなります。既存の体調記録は消えません。')){await hsDelKey().catch(()=>{});localStorage.removeItem('rallyHealthSyncStatus');toast('同期用鍵を削除しました');updateHealthSyncUI()}return}
+  else if(a=='hsdel'){if(await dlg('同期用鍵を削除しますか？\n削除後は自動同期できなくなります。既存の体調記録は消えません。')){await hsDelKey().catch(()=>{});localStorage.removeItem('rallyHealthSyncStatus');localStorage.removeItem('rallyTrainingSummary');tsData=null;toast('同期用鍵を削除しました');updateHealthSyncUI()}return}
   else if(a=='clnrange'){await cleanDataRange();return}
   else if(a=='wipeall'){await wipeAllData();return}
   else if(a=='mv'){keepEd();const[y,m]=mo.split('-').map(Number);mo=fmt(new Date(y,m-1+(+d.n),1)).slice(0,7)}
@@ -4798,7 +4878,7 @@ document.addEventListener('change',async e=>{
 
 $('nav').innerHTML=NAV_TABS.map(([k,l])=>`<button class=navb data-t=${k}>${l}</button>`).join('');
 try{navigator.storage.persist()}catch(e){}
-draw().then(()=>healthSync(false));
+draw().then(()=>healthSync(false)).then(()=>trainingSync(false));
 </script>
 </body>
 </html>
