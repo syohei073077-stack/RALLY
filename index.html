@@ -403,7 +403,7 @@ const PTS_QUICK_15=['15-8','15-10','15-11','15-12','15-13','15-14','14-15','13-1
 const PTS_QUICK_21=['21-15','21-17','21-18','21-19','19-21','18-21','17-21','15-21','21-15, 21-18','21-18, 19-21, 21-16','17-21, 18-21'];
 
 const S={
-  daily:{f:[D,G('sleepQ','睡眠満足度'),B('fatigue','疲労度'),B('sore','筋肉痛'),G('mot','モチベーション'),G('light','身体の軽さ'),N('wt','体重kg',30,150),TA('memo','メモ')]},
+  daily:{f:[D,G('sleepQ','睡眠満足度'),B('fatigue','疲労度'),B('sore','筋肉痛'),G('mot','モチベーション'),G('light','身体の軽さ'),TA('memo','メモ')]},
   training:{f:[D,O('kind','種類',KINDS),O('stat','状況',['予定','実施','中止']),T('circle','サークル名'),T('place','場所'),TM('start','開始'),TM('end','終了'),O('theme','テーマ',THEMES),NI('min','練習時間分',0,600),N('rpe','練習強度',1,10,1,'r'),G('foot','フットワーク'),G('smash','スマッシュ'),G('pin','ピン'),G('serve','サーブ'),G('serveRecv','サーブレシーブ'),G('clear','クリア'),G('drive','ドライブ'),G('smashRecv','スマッシュレシーブ'),G('driveRecv','ドライブレシーブ'),G('cut','カット'),G('recv','レシーブ'),G('focus','集中力'),G('late','後半パフォーマンス'),G('sat','満足度'),B('tfat','練習後の疲労度'),T('video','動画リンク'),TA('memo','メモ')]},
   nutrition:{f:[D,TM('time','時刻'),T('name','食事名'),NI('kcal','kcal',0,5000),N('p','タンパク質g',0,300),N('fat','脂質g',0,300),N('c','炭水化物g',0,800),NI('water','水分ml',0,5000),G('full','満腹感'),G('gut','胃腸の調子'),TA('memo','メモ')]},
   supplements:{f:[D,T('name','商品名'),T('maker','メーカー'),T('dose','摂取量'),O('timing','タイミング',['朝食後','運動前','運動中','運動後','夕食後','就寝前','その他']),T('ingr','成分'),T('amt','含有量'),T('purpose','目的'),O('taken','摂取',['した','忘れた'])]},
@@ -502,8 +502,7 @@ function renderDailyFormInner(e){
     ${renderDailyEmojiSlider('fatigue',e.fatigue)}
     ${renderDailyEmojiSlider('sore',e.sore)}
     ${renderDailyEmojiSlider('sleepQ',e.sleepQ)}
-    <div class=mu>睡眠時間と心拍はヘルスケアから自動で取り込まれます</div>
-    ${numField('wt','体重 (kg)',30,150,.1,false)}
+    <div class=mu>睡眠時間・心拍・体重はヘルスケアから自動で取り込まれます</div>
     <label style="background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:8px 10px">
       <span style="font-size:12.5px;font-weight:700;color:var(--fg)">メモ</span>
       <textarea data-k=memo rows=3 placeholder="今日の体調や気づき">${esc(e.memo??'')}</textarea>
@@ -1427,9 +1426,8 @@ function dailyInlineForm(t,rec){
     ${renderDailyEmojiSlider('sore',r.sore)}
     ${renderDailyEmojiSlider('mot',r.mot)}
     ${renderDailyEmojiSlider('light',r.light)}
-    <div style="display:flex;align-items:center;gap:4px;margin-top:4px"><span style="min-width:92px">体重kg</span><input type=number step=any inputmode=decimal min=30 max=150 data-dailywt value="${esc(r.wt??'')}" style="width:90px"></div>
     <div style="margin-top:4px"><textarea data-dailymemo rows=2 placeholder="メモ" style="width:100%">${esc(r.memo??'')}</textarea></div>
-    <div class=mu>絵文字タップ・入力で自動保存されます（睡眠時間・心拍はヘルスケアから自動）</div>
+    <div class=mu>絵文字タップ・入力で自動保存されます（睡眠時間・心拍・体重はヘルスケアから自動）</div>
   </div>`;
 }
 
@@ -4812,11 +4810,10 @@ document.addEventListener('change',async e=>{
     const stock=getSet('suppStock',{});stock[t.dataset.stock]=t.value===''?null:+t.value;
     await setSet('suppStock',stock);toast('残量を保存しました');draw();
   }
-  else if(t.hasAttribute('data-dailywt')||t.hasAttribute('data-dailymemo')){
+  else if(t.hasAttribute('data-dailymemo')){
     const td=today();let rec=rows.daily.find(r=>r.date==td);
     rec=rec?{...rec}:{id:uid(),date:td};
-    if(t.hasAttribute('data-dailywt'))rec.wt=t.value===''?null:+t.value;
-    else rec.memo=t.value;
+    rec.memo=t.value;
     rec.updatedAt=Date.now();
     await put('daily',rec);rows.daily=await all('daily');
     toast('体調を保存しました');draw();
