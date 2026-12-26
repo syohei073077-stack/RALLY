@@ -3760,6 +3760,10 @@ async function hsMerge(list){
     if(r.bodyFat!=null&&isFinite(+r.bodyFat)&&+r.bodyFat>=3&&+r.bodyFat<=60)vals.bodyFat=+r.bodyFat;
     if(r.bmi!=null&&isFinite(+r.bmi)&&+r.bmi>=10&&+r.bmi<=50)vals.bmi=+r.bmi;
     if(r.leanMass!=null&&isFinite(+r.leanMass)&&+r.leanMass>=20&&+r.leanMass<=100)vals.leanMass=+r.leanMass;
+    if(r.wtNight!=null&&isFinite(+r.wtNight)&&+r.wtNight>=30&&+r.wtNight<=150)vals.wtNight=+r.wtNight;
+    if(r.bodyFatNight!=null&&isFinite(+r.bodyFatNight)&&+r.bodyFatNight>=3&&+r.bodyFatNight<=60)vals.bodyFatNight=+r.bodyFatNight;
+    if(r.bmiNight!=null&&isFinite(+r.bmiNight)&&+r.bmiNight>=10&&+r.bmiNight<=50)vals.bmiNight=+r.bmiNight;
+    if(r.leanMassNight!=null&&isFinite(+r.leanMassNight)&&+r.leanMassNight>=20&&+r.leanMassNight<=100)vals.leanMassNight=+r.leanMassNight;
     if(r.steps!=null&&r.steps>=0&&r.steps<=60000)vals.steps=Math.round(+r.steps);
     if(r.activeKcal!=null&&r.activeKcal>=0&&r.activeKcal<=3000)vals.activeKcal=+r.activeKcal;
     if(!Object.keys(vals).length)continue;
@@ -3768,7 +3772,7 @@ async function hsMerge(list){
     else{
       // Weight/body composition: latest measurement of the day wins.
       // Sleep/HR/steps/active energy: fill empty fields only (as before).
-      const ow=['wt','bodyFat','bmi','leanMass'];
+      const ow=['wt','bodyFat','bmi','leanMass','wtNight','bodyFatNight','bmiNight','leanMassNight'];
       const add={};for(const k in vals)if((ow.includes(k)||ex[k]==null||ex[k]==='')&&ex[k]!=vals[k])add[k]=vals[k];
       if(Object.keys(add).length){await put('daily',{...ex,...add,updatedAt:now});merged++}
     }
@@ -3994,10 +3998,12 @@ function trainingSummaryCard(){
   </div>`;
 }
 function bodyCompCard(){
-  const recs=[...rows.daily].filter(r=>r.wt!=null||r.bodyFat!=null||r.bmi!=null||r.leanMass!=null)
+  const recs=[...rows.daily].filter(r=>r.wt!=null||r.bodyFat!=null||r.bmi!=null||r.leanMass!=null||r.wtNight!=null||r.bodyFatNight!=null||r.bmiNight!=null||r.leanMassNight!=null)
     .sort((a,b)=>a.date.localeCompare(b.date));
   if(!recs.length)return '';
-  const latest=recs[recs.length-1];
+  const morning=[...recs].reverse().find(r=>r.wt!=null||r.bodyFat!=null||r.bmi!=null||r.leanMass!=null);
+  const latest=morning||recs[recs.length-1];
+  const nightRec=[...recs].reverse().find(r=>r.date>=latest.date&&r.wtNight!=null);
   const f1=v=>(Math.round(v*10)/10).toFixed(1);
   const cell=(label,key,unit)=>{
     if(latest[key]==null)return '';
@@ -4018,19 +4024,22 @@ function bodyCompCard(){
     const xy=pts.map((r,i)=>[P+i*(W-2*P)/(pts.length-1),H-P-((r[gKey]-lo)/span)*(H-2*P)]);
     const line=xy.map(p=>p.map(n=>n.toFixed(1)).join(',')).join(' ');
     const last=xy[xy.length-1];
-    graph=`<div class=mu style="margin-top:8px">${gLabel}の推移（直近${pts.length}回）</div>
+    graph=`<div class=mu style="margin-top:8px">朝の${gLabel}の推移（直近${pts.length}回）</div>
     <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="${gLabel}の推移グラフ">
       <polyline points="${line}" fill="none" stroke="#d96b98" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
       <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3.5" fill="#d96b98"/>
     </svg>
     <div class=mu style="display:flex;justify-content:space-between"><span>${pts[0].date.slice(5).replace('-','/')}</span><span>${f1(lo)}〜${f1(hi)}${gUnit}</span><span>${pts[pts.length-1].date.slice(5).replace('-','/')}</span></div>`;
   }
+  const nightLine=nightRec?`<div class=mu style="margin-top:6px">🌙 夜 ${f1(nightRec.wtNight)}kg${latest.wt!=null&&nightRec.date==latest.date?`（朝から${nightRec.wtNight-latest.wt>=0?'+':''}${f1(nightRec.wtNight-latest.wt)}kg）`:''}${nightRec.bodyFatNight!=null?`・体脂肪率 ${f1(nightRec.bodyFatNight)}%`:''}${nightRec.date!=latest.date?`（${nightRec.date}）`:''}</div>`:'';
   return `<div class=card>
-    <h3><span>⚖️ 体組成</span><span class=mu style="font-weight:400">${latest.date} 測定</span></h3>
+    <h3><span>⚖️ 体組成</span><span class=mu style="font-weight:400">${latest.date} ${morning?'朝':'夜'}測定</span></h3>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px">
       ${cell('体重','wt','kg')}${cell('体脂肪率','bodyFat','%')}${cell('BMI','bmi','')}${cell('除脂肪体重','leanMass','kg')}
     </div>
+    ${nightLine}
     ${graph}
+    <div class=mu style="margin-top:8px">手動更新：測定直後に最新化したいときは、完治アプリの「測定したら今すぐ同期」ボタンか、Museチャットで「同期して」と送ってください。配置済みデータの取り込みはデータタブの「今すぐ同期」です。</div>
   </div>`;
 }
 
