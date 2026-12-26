@@ -403,7 +403,7 @@ const PTS_QUICK_15=['15-8','15-10','15-11','15-12','15-13','15-14','14-15','13-1
 const PTS_QUICK_21=['21-15','21-17','21-18','21-19','19-21','18-21','17-21','15-21','21-15, 21-18','21-18, 19-21, 21-16','17-21, 18-21'];
 
 const S={
-  daily:{f:[D,G('sleepQ','睡眠満足度'),B('fatigue','疲労度'),B('sore','筋肉痛'),G('mot','モチベーション'),G('light','身体の軽さ'),N('wt','体重kg',30,150),TA('memo','メモ')]},
+  daily:{f:[D,G('sleepQ','睡眠満足度'),B('fatigue','疲労度'),B('sore','筋肉痛'),G('mot','モチベーション'),G('light','身体の軽さ'),TA('memo','メモ')]},
   training:{f:[D,O('kind','種類',KINDS),O('stat','状況',['予定','実施','中止']),T('circle','サークル名'),T('place','場所'),TM('start','開始'),TM('end','終了'),O('theme','テーマ',THEMES),NI('min','練習時間分',0,600),N('rpe','練習強度',1,10,1,'r'),G('foot','フットワーク'),G('smash','スマッシュ'),G('pin','ピン'),G('serve','サーブ'),G('serveRecv','サーブレシーブ'),G('clear','クリア'),G('drive','ドライブ'),G('smashRecv','スマッシュレシーブ'),G('driveRecv','ドライブレシーブ'),G('cut','カット'),G('recv','レシーブ'),G('focus','集中力'),G('late','後半パフォーマンス'),G('sat','満足度'),B('tfat','練習後の疲労度'),T('video','動画リンク'),TA('memo','メモ')]},
   nutrition:{f:[D,TM('time','時刻'),T('name','食事名'),NI('kcal','kcal',0,5000),N('p','タンパク質g',0,300),N('fat','脂質g',0,300),N('c','炭水化物g',0,800),NI('water','水分ml',0,5000),G('full','満腹感'),G('gut','胃腸の調子'),TA('memo','メモ')]},
   supplements:{f:[D,T('name','商品名'),T('maker','メーカー'),T('dose','摂取量'),O('timing','タイミング',['朝食後','運動前','運動中','運動後','夕食後','就寝前','その他']),T('ingr','成分'),T('amt','含有量'),T('purpose','目的'),O('taken','摂取',['した','忘れた'])]},
@@ -502,8 +502,7 @@ function renderDailyFormInner(e){
     ${renderDailyEmojiSlider('fatigue',e.fatigue)}
     ${renderDailyEmojiSlider('sore',e.sore)}
     ${renderDailyEmojiSlider('sleepQ',e.sleepQ)}
-    <div class=mu>睡眠時間と心拍はヘルスケアから自動で取り込まれます</div>
-    ${numField('wt','体重 (kg)',30,150,.1,false)}
+    <div class=mu>睡眠時間・心拍・体重はヘルスケアから自動で取り込まれます</div>
     <label style="background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:8px 10px">
       <span style="font-size:12.5px;font-weight:700;color:var(--fg)">メモ</span>
       <textarea data-k=memo rows=3 placeholder="今日の体調や気づき">${esc(e.memo??'')}</textarea>
@@ -1427,9 +1426,8 @@ function dailyInlineForm(t,rec){
     ${renderDailyEmojiSlider('sore',r.sore)}
     ${renderDailyEmojiSlider('mot',r.mot)}
     ${renderDailyEmojiSlider('light',r.light)}
-    <div style="display:flex;align-items:center;gap:4px;margin-top:4px"><span style="min-width:92px">体重kg</span><input type=number step=any inputmode=decimal min=30 max=150 data-dailywt value="${esc(r.wt??'')}" style="width:90px"></div>
     <div style="margin-top:4px"><textarea data-dailymemo rows=2 placeholder="メモ" style="width:100%">${esc(r.memo??'')}</textarea></div>
-    <div class=mu>絵文字タップ・入力で自動保存されます（睡眠時間・心拍はヘルスケアから自動）</div>
+    <div class=mu>絵文字タップ・入力で自動保存されます（睡眠時間・心拍・体重はヘルスケアから自動）</div>
   </div>`;
 }
 
@@ -1665,6 +1663,7 @@ function home(){
   todayPlanCard(t)+
   homeCheckCard(t)+
   trainingSummaryCard()+
+  bodyCompCard()+
   coachCommentCard()+
   backupBanner()+
   `<div class=card><div class=mu>直近1か月の大会</div>${(()=>{const list=rows.tournaments.filter(x=>x.date>=t&&diff(t,x.date)<=30).sort((a,b)=>a.date.localeCompare(b.date));return list.length?list.map(x=>tournamentPlanCard(x)).join(''):'<div style="margin-top:4px">直近1か月の大会はありません</div><button class="s xs" data-a=go data-t=tournaments>大会を登録</button>'})()}</div>`+
@@ -3758,13 +3757,19 @@ async function hsMerge(list){
     if(r.sleepH!=null&&r.sleepH>=2&&r.sleepH<=16)vals.sleepH=+r.sleepH;
     if(r.min_hr!=null&&r.min_hr>=30&&r.min_hr<=120)vals.rhr=+r.min_hr;
     if(r.wt!=null&&r.wt>=30&&r.wt<=150)vals.wt=+r.wt;
+    if(r.bodyFat!=null&&isFinite(+r.bodyFat)&&+r.bodyFat>=3&&+r.bodyFat<=60)vals.bodyFat=+r.bodyFat;
+    if(r.bmi!=null&&isFinite(+r.bmi)&&+r.bmi>=10&&+r.bmi<=50)vals.bmi=+r.bmi;
+    if(r.leanMass!=null&&isFinite(+r.leanMass)&&+r.leanMass>=20&&+r.leanMass<=100)vals.leanMass=+r.leanMass;
     if(r.steps!=null&&r.steps>=0&&r.steps<=60000)vals.steps=Math.round(+r.steps);
     if(r.activeKcal!=null&&r.activeKcal>=0&&r.activeKcal<=3000)vals.activeKcal=+r.activeKcal;
     if(!Object.keys(vals).length)continue;
     const ex=rows.daily.find(x=>x.date==r.date);
     if(!ex){await put('daily',{id:uid(),date:r.date,...vals,createdAt:now,updatedAt:now});merged++}
     else{
-      const add={};for(const k in vals)if(ex[k]==null||ex[k]==='')add[k]=vals[k];
+      // Weight/body composition: latest measurement of the day wins.
+      // Sleep/HR/steps/active energy: fill empty fields only (as before).
+      const ow=['wt','bodyFat','bmi','leanMass'];
+      const add={};for(const k in vals)if((ow.includes(k)||ex[k]==null||ex[k]==='')&&ex[k]!=vals[k])add[k]=vals[k];
       if(Object.keys(add).length){await put('daily',{...ex,...add,updatedAt:now});merged++}
     }
   }
@@ -3877,6 +3882,47 @@ function trainingSummaryCard(){
     </div>
     <div class=mu style="margin-top:4px">${[pain,latest.nightDone?'夜ルーティン✓':'夜ルーティン未完了',latest.trainingDone?'トレーニング実施':null].filter(Boolean).join('・')}</div>
     <div class=mu style="margin-top:6px">直近7日：${week}</div>
+  </div>`;
+}
+
+function bodyCompCard(){
+  const recs=[...rows.daily].filter(r=>r.wt!=null||r.bodyFat!=null||r.bmi!=null||r.leanMass!=null)
+    .sort((a,b)=>a.date.localeCompare(b.date));
+  if(!recs.length)return '';
+  const latest=recs[recs.length-1];
+  const f1=v=>(Math.round(v*10)/10).toFixed(1);
+  const cell=(label,key,unit)=>{
+    if(latest[key]==null)return '';
+    const prev=[...recs].reverse().find(r=>r.date<latest.date&&r[key]!=null);
+    const d=prev?latest[key]-prev[key]:null;
+    return `<div style="flex:1;min-width:68px"><div class=mu>${label}</div>
+      <b style="font-size:20px">${f1(latest[key])}</b><span class=mu> ${unit}</span>
+      ${d!=null&&Math.abs(d)>=0.05?`<div class=mu>前回比 ${d>0?'+':''}${f1(d)}</div>`:''}</div>`;
+  };
+  // Trend graph: weight if enough points, otherwise body fat.
+  let gKey='wt',gLabel='体重',gUnit='kg';
+  let pts=recs.filter(r=>r[gKey]!=null).slice(-30);
+  if(pts.length<2){gKey='bodyFat';gLabel='体脂肪率';gUnit='%';pts=recs.filter(r=>r[gKey]!=null).slice(-30)}
+  let graph='';
+  if(pts.length>=2){
+    const vs=pts.map(r=>r[gKey]),lo=Math.min(...vs),hi=Math.max(...vs),span=(hi-lo)||1;
+    const W=320,H=72,P=8;
+    const xy=pts.map((r,i)=>[P+i*(W-2*P)/(pts.length-1),H-P-((r[gKey]-lo)/span)*(H-2*P)]);
+    const line=xy.map(p=>p.map(n=>n.toFixed(1)).join(',')).join(' ');
+    const last=xy[xy.length-1];
+    graph=`<div class=mu style="margin-top:8px">${gLabel}の推移（直近${pts.length}回）</div>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="${gLabel}の推移グラフ">
+      <polyline points="${line}" fill="none" stroke="#d96b98" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3.5" fill="#d96b98"/>
+    </svg>
+    <div class=mu style="display:flex;justify-content:space-between"><span>${pts[0].date.slice(5).replace('-','/')}</span><span>${f1(lo)}〜${f1(hi)}${gUnit}</span><span>${pts[pts.length-1].date.slice(5).replace('-','/')}</span></div>`;
+  }
+  return `<div class=card>
+    <h3><span>⚖️ 体組成</span><span class=mu style="font-weight:400">${latest.date} 測定</span></h3>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px">
+      ${cell('体重','wt','kg')}${cell('体脂肪率','bodyFat','%')}${cell('BMI','bmi','')}${cell('除脂肪体重','leanMass','kg')}
+    </div>
+    ${graph}
   </div>`;
 }
 
@@ -4764,11 +4810,10 @@ document.addEventListener('change',async e=>{
     const stock=getSet('suppStock',{});stock[t.dataset.stock]=t.value===''?null:+t.value;
     await setSet('suppStock',stock);toast('残量を保存しました');draw();
   }
-  else if(t.hasAttribute('data-dailywt')||t.hasAttribute('data-dailymemo')){
+  else if(t.hasAttribute('data-dailymemo')){
     const td=today();let rec=rows.daily.find(r=>r.date==td);
     rec=rec?{...rec}:{id:uid(),date:td};
-    if(t.hasAttribute('data-dailywt'))rec.wt=t.value===''?null:+t.value;
-    else rec.memo=t.value;
+    rec.memo=t.value;
     rec.updatedAt=Date.now();
     await put('daily',rec);rows.daily=await all('daily');
     toast('体調を保存しました');draw();
