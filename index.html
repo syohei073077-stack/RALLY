@@ -3841,7 +3841,12 @@ function tsSanitize(payload){
   })).sort((a,b)=>a.date.localeCompare(b.date)).slice(-120);
   if(!rows.length)return null;
   return {generatedAt:payload.generatedAt||null,streak:num(payload.streak,0,9999),
-    xp:num(payload.xp,0,9999999),level:num(payload.level,1,999),
+    xp:num(payload.xp,0,9999999),trainingXp:num(payload.trainingXp,0,9999999),
+    practiceXp:num(payload.practiceXp,0,9999999),tournamentXp:num(payload.tournamentXp,0,9999999),
+    totalXp:num(payload.totalXp,0,9999999),externalBonusXp:num(payload.externalBonusXp,0,9999999),
+    rallyXpImportedAt:(typeof payload.rallyXpImportedAt=='string'?payload.rallyXpImportedAt.slice(0,40):num(payload.rallyXpImportedAt,0,4102444800000)),
+    rallyXpSourceAt:(typeof payload.rallyXpSourceAt=='string'?payload.rallyXpSourceAt.slice(0,40):num(payload.rallyXpSourceAt,0,4102444800000)),
+    level:num(payload.level,1,999),
     levelName:typeof payload.levelName=='string'?payload.levelName.slice(0,40):null,
     xpToNextLevel:num(payload.xpToNextLevel,0,9999999),
     xpInLevel:num(payload.xpInLevel,0,9999999),xpLevelSpan:num(payload.xpLevelSpan,0,9999999),
@@ -3936,19 +3941,36 @@ function tournamentXp(){
   for(const r of rows.tournaments||[]){const v=tournamentXpOne(r);if(v>0){xp+=v;n++}}
   return {xp,n};
 }
+function heroXpCode(){
+  const pr=practiceXp(),tn=tournamentXp(),src=Date.now();
+  const check=String((pr.xp*31+tn.xp*17+Math.floor(src/1000)%1000003)%9973).padStart(4,'0');
+  return `RALLYXP1:${pr.xp}:${tn.xp}:${src}:${check}`;
+}
 function heroState(){
-  const trainXp=tsData&&tsData.xp!=null?tsData.xp:0;
   const pr=practiceXp(),tn=tournamentXp();
-  const total=trainXp+pr.xp+tn.xp;
-  const level=heroLevelOf(total),stage=heroStageOf(level);
-  const maxed=level>=20;
-  const pool=maxed?total-heroCum(20):0;
+  const unified=!!(tsData&&tsData.trainingXp!=null&&tsData.practiceXp!=null&&tsData.tournamentXp!=null&&tsData.totalXp!=null);
+  const trainXp=unified?tsData.trainingXp:(tsData&&tsData.xp!=null?tsData.xp:0);
+  const reflectedPr=unified?tsData.practiceXp:0;
+  const reflectedTn=unified?tsData.tournamentXp:0;
+  const total=unified?tsData.totalXp:trainXp+pr.xp+tn.xp;
+  const calcLevel=heroLevelOf(total);
+  const level=unified&&tsData.level!=null?tsData.level:calcLevel;
+  const stage=unified&&tsData.evolutionStage!=null?tsData.evolutionStage:heroStageOf(level);
+  const maxed=unified?(!!tsData.heroMaxed||level>=20):level>=20;
+  const pool=maxed?Math.max(0,total-heroCum(20)):0;
   const mastered=tsData&&Array.isArray(tsData.masteredJobs)?tsData.masteredJobs.length:0;
   const jobPool=Math.max(0,pool-mastered*3200);
-  const jobLevel=tsData&&tsData.jobId?Math.min(10,1+Math.floor(jobPool/320)):0;
-  return {trainXp,pr,tn,total,level,stage,maxed,pool,jobPool,jobLevel,
-    inLevel:maxed?0:total-heroCum(level),span:maxed?0:heroSpan(level),
-    toNext:maxed?0:heroCum(level+1)-total};
+  const calcJobLevel=tsData&&tsData.jobId?Math.min(10,1+Math.floor(jobPool/320)):0;
+  const jobLevel=unified&&tsData.jobLevel!=null?tsData.jobLevel:calcJobLevel;
+  const calcInLevel=maxed?0:Math.max(0,total-heroCum(Math.min(level,20)));
+  const calcSpan=maxed?0:heroSpan(Math.min(level,20));
+  const calcToNext=maxed?0:Math.max(0,heroCum(Math.min(level,20)+1)-total);
+  return {unified,trainXp,pr,tn,reflectedPr,reflectedTn,
+    diffPr:pr.xp-reflectedPr,diffTn:tn.xp-reflectedTn,
+    total,level,stage,maxed,pool,jobPool,jobLevel,
+    inLevel:unified&&tsData.xpInLevel!=null?tsData.xpInLevel:calcInLevel,
+    span:unified&&tsData.xpLevelSpan!=null?tsData.xpLevelSpan:calcSpan,
+    toNext:unified&&tsData.xpToNextLevel!=null?tsData.xpToNextLevel:calcToNext};
 }
 let heroCelebrate='';
 function heroCheckCelebrate(h){
@@ -3961,7 +3983,9 @@ function heroCheckCelebrate(h){
       else if(cur.jobLevel>seen.jobLevel)heroCelebrate=`🎉 ${tsData.jobName||'職業'} Lv.${cur.jobLevel} にレベルアップ！`;
       else if(cur.level>seen.level)heroCelebrate=`🎉 勇者 Lv.${cur.level} にレベルアップ！`;
     }
-    localStorage.setItem('rallyHeroSeen',JSON.stringify(cur));
+    const mark=seen?{level:Math.max(seen.level||0,cur.level),stage:Math.max(seen.stage||0,cur.stage),
+      jobId:cur.jobId,jobLevel:cur.jobId&&cur.jobId==seen.jobId?Math.max(seen.jobLevel||0,cur.jobLevel):cur.jobLevel}:cur;
+    localStorage.setItem('rallyHeroSeen',JSON.stringify(mark));
   }catch(e){}
 }
 function trainingSummaryCard(){
@@ -3974,12 +3998,13 @@ function trainingSummaryCard(){
   const h=heroState();heroCheckCelebrate(h);
   const jobImg=tsData.jobId?HERO_IMG['j'+(HERO_JOBS[tsData.jobId]||HERO_JOBS[tsData.jobName]||0)]:null;
   const img=jobImg||HERO_IMG['s'+h.stage];
-  const stageName=HERO_STAGES[h.stage-1][0],weapon=HERO_STAGES[h.stage-1][1];
+  const stageName=(h.unified&&tsData.evolutionName)||HERO_STAGES[h.stage-1][0];
+  const weapon=(h.unified&&tsData.weapon)||HERO_STAGES[h.stage-1][1];
   const title=tsData.jobId?`${tsData.jobName||''} Lv.${h.jobLevel}`:`Lv.${h.level} ${stageName}`;
   const pct=h.maxed?(tsData.jobId?Math.min(100,Math.round((h.jobPool%320)/320*100)):100)
-    :Math.round(h.inLevel/h.span*100);
+    :(h.span>0?Math.min(100,Math.round(h.inLevel/h.span*100)):0);
   const nextTxt=h.maxed
-    ?(tsData.jobId?(h.jobPool>=3200?'職業マスター到達！完治アプリで次の職業へ転職できます':`あと ${320-(h.jobPool%320)} XP で職業レベルアップ`)
+    ?(tsData.jobId?((h.jobLevel>=10||h.jobPool>=3200)?'職業マスター到達！完治アプリで次の職業へ転職できます':`あと ${320-(h.jobPool%320)} XP で職業レベルアップ`)
       :'勇者MAX！完治アプリで転職先を選べます')
     :`あと ${h.toNext} XP でレベルアップ${h.stage<7?`（Lv.${[3,5,8,12,16,20][h.stage-1]}で進化）`:''}`;
   const st=tsData.stats;
@@ -3987,6 +4012,13 @@ function trainingSummaryCard(){
   const movesHtml=tsData.moves&&tsData.moves.length?`<div class=mu style="margin-top:2px">技：${tsData.moves.map(esc).join('／')}</div>`:'';
   const pain=[latest.kneePain!=null?`左膝 ${latest.kneePain}/10`:null,latest.hipPain!=null?`右股関節 ${latest.hipPain}/10`:null].filter(Boolean).join('・');
   const week=rows2.slice(-7).map(r=>`${+r.date.slice(5,7)}/${+r.date.slice(8,10)} ${r.rate!=null?r.rate+'%':'-'}`).join('　');
+  const shownPr=h.unified?h.reflectedPr:h.pr.xp,shownTn=h.unified?h.reflectedTn:h.tn.xp;
+  const diffTotal=h.diffPr+h.diffTn;
+  const diffParts=[h.diffPr?`練習 ${h.diffPr>0?'+':''}${h.diffPr} XP`:null,h.diffTn?`大会 ${h.diffTn>0?'+':''}${h.diffTn} XP`:null].filter(Boolean).join('・');
+  const xpWarn=!h.unified
+    ?`<div style="background:#fff3cd;color:#664d03;border-radius:10px;padding:8px 10px;margin-top:6px;font-weight:700">⚠ 練習・大会XPが完治アプリへ未反映です。反映コードをコピーして完治アプリへ取り込んでください。</div>`
+    :(diffParts?`<div style="background:#fff3cd;color:#664d03;border-radius:10px;padding:8px 10px;margin-top:6px;font-weight:700">⚠ ${diffTotal>0?'練習・大会XPが未反映です':'練習・大会XPに差分があります'}（${diffParts}）。反映コードをコピーして完治アプリへ取り込んでください。</div>`:'');
+  const xpCodeHtml=`<div style="margin-top:8px"><button type=button class="s xs" data-a=heroxpcode>完治アプリへ反映コードをコピー</button><input id=heroXpCode readonly aria-label="完治アプリへ反映コード" value="${heroXpCode()}" style="width:100%;margin-top:6px;font-size:12px"></div>`;
   return `<div class=card>
     <h3><span>⚔️ ${esc(tsData.characterName||'勇者')}</span>${tsData.streak!=null?`<span class="badge ${tsData.streak>0?'ok':''}">🔥 ${tsData.streak}日連続</span>`:''}</h3>
     ${heroCelebrate?`<div style="background:#fff3cd;color:#664d03;border-radius:10px;padding:8px 10px;margin:6px 0;font-weight:700">${esc(heroCelebrate)}</div>`:''}
@@ -3998,7 +4030,8 @@ function trainingSummaryCard(){
         <div class=mu style="margin-top:2px">${tsData.jobId?`勇者MAX（${weapon}）`:`武器：${weapon}`}・合計 ${h.total} XP</div>
         <div class=pbar style="margin-top:6px"><i style="width:${pct}%"></i></div>
         <div class=mu>${nextTxt}</div>
-        <div class=mu style="margin-top:4px">トレーニング ${h.trainXp} XP＋練習 ${h.pr.xp} XP（${h.pr.n}回）＋大会 ${h.tn.xp} XP（${h.tn.n}大会）</div>
+        <div class=mu style="margin-top:4px">トレーニング ${h.trainXp} XP＋練習 ${shownPr} XP（${h.pr.n}回）＋大会 ${shownTn} XP（${h.tn.n}大会）＝合計 ${h.total} XP</div>
+        ${xpWarn}${xpCodeHtml}
         ${tsData.title?`<div class=mu>称号：${esc(tsData.title)}</div>`:''}
         ${statHtml}${movesHtml}
       </div>
@@ -4695,6 +4728,7 @@ document.addEventListener('click',async e=>{
   else if(a=='hsgen'){await hsGenerate();return}
   else if(a=='hssync'){await healthSync(true);await trainingSync(true);return}
   else if(a=='hscopy'){const t=$('#hsPub');try{await navigator.clipboard.writeText(t.value);toast('公開鍵をコピーしました')}catch(e){t.select();toast('公開鍵を選択しました。コピーしてください')}return}
+  else if(a=='heroxpcode'){const code=heroXpCode();const t=$('#heroXpCode');if(t)t.value=code;try{await navigator.clipboard.writeText(code);toast('反映コードをコピーしました。完治アプリへ貼り付けてください')}catch(e){if(t){t.focus();t.select()}toast('反映コードを選択しました。コピーしてください')}return}
   else if(a=='hsdel'){if(await dlg('同期用鍵を削除しますか？\n削除後は自動同期できなくなります。既存の体調記録は消えません。')){await hsDelKey().catch(()=>{});localStorage.removeItem('rallyHealthSyncStatus');localStorage.removeItem('rallyTrainingSummary');tsData=null;toast('同期用鍵を削除しました');updateHealthSyncUI()}return}
   else if(a=='clnrange'){await cleanDataRange();return}
   else if(a=='wipeall'){await wipeAllData();return}
