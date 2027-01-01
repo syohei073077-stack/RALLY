@@ -1688,7 +1688,7 @@ const inp=(f,v)=>{
   if(t=='ta')return `<textarea data-k=${k} rows=4>${esc(v??'')}</textarea>`;
   if(tab=='nutrition'&&k=='name')return `<input data-k=name list=foodOpts placeholder="例：カレーライス / おにぎり2個 サラダチキン / 唐揚げ定食" value="${esc(v??'')}">`;
   if(tab=='tournaments'&&k=='partner'){
-    const opts=[...new Set(rows.tournaments.map(x=>x.partner).filter(Boolean))];
+    const opts=partnerCandidates();
     return `<input data-k=partner list=partnerOpts placeholder="ペアの名前（任意）" value="${esc(v??'')}"><datalist id=partnerOpts>${opts.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`;
   }
   if(tab=='tournaments'&&k=='result'){
@@ -2363,6 +2363,16 @@ function initTournamentFormState(rec){
   editDrawPhotos=rec&&Array.isArray(rec.drawPhotos)?rec.drawPhotos.slice():[];
 }
 
+const isTeamEvent=ev=>String(ev||'').includes('団体戦');
+function partnerCandidates(){
+  const out=[];
+  rows.tournaments.forEach(r=>{
+    if(r.partner)out.push(r.partner);
+    if(Array.isArray(r.matches))r.matches.forEach(m=>{if(m.partner)out.push(m.partner)});
+  });
+  editMatches.forEach(m=>{if(m.partner)out.push(m.partner)});
+  return [...new Set(out)];
+}
 function syncMatchesFromDOM(){
   if(tab!='tournaments'||!$('#matchArea'))return;
   const cards=$$('#matchArea .mrow');
@@ -2374,7 +2384,8 @@ function syncMatchesFromDOM(){
     score:el.querySelector('[data-mk=score]')?.value||'',
     opp:el.querySelector('[data-mk=opp]')?.value.trim()||'',
     pts:el.querySelector('[data-mk=pts]')?.value.trim()||'',
-    note:el.querySelector('[data-mk=note]')?.value.trim()||''
+    note:el.querySelector('[data-mk=note]')?.value.trim()||'',
+    partner:el.querySelector('[data-mk=partner]')?.value.trim()??editMatches[i]?.partner??''
   }));
 }
 
@@ -2394,7 +2405,8 @@ function summarizeMatchesText(ms){
   return `${w}勝${l}敗${tail}`;
 }
 
-function renderMatchRowsHTML(){
+function renderMatchRowsHTML(ev){
+  const team=isTeamEvent(ev??$('[data-k=event]')?.value??edit?.event);
   const rule=getSet('matchPtsRule',15);
   const ptsListId=rule==21?'ptsOpts21':'ptsOpts15';
   const ptsQuick=rule==21?PTS_QUICK_21:PTS_QUICK_15;
@@ -2415,6 +2427,7 @@ function renderMatchRowsHTML(){
       <label>出場枠・種別<input list=slotOpts data-mk=slot placeholder="D1 / S1 / 2試合目" value="${esc(m.slot||'')}"></label>
       <label>勝敗<select data-mk=wl>${['勝','敗','引分'].map(o=>`<option${o==m.wl?' selected':''}>${o}</option>`).join('')}</select></label>
       <label>ゲーム数<select data-mk=score><option value="">-</option>${M_SCORES.map(o=>`<option${o==m.score?' selected':''}>${o}</option>`).join('')}</select></label>
+      ${team?`<label class=full>ペア名（この試合）<input list=partnerOpts data-mk=partner placeholder="この試合のペアの名前（任意）" value="${esc(m.partner||'')}"></label>`:''}
       <label class=full>対戦相手・チーム<input data-mk=opp placeholder="選手名 / ペア・対戦チーム名" value="${esc(m.opp||'')}"></label>
       <label class=full>詳細ポイント（${rule}点制候補あり）・試合メモ
         <div style="display:grid;grid-template-columns:1fr auto;gap:6px;margin-bottom:4px">
@@ -2439,7 +2452,7 @@ function renderDrawPhotoPreviewHTML(){
   }).join('')}</div>`;
 }
 
-function tournamentExtraFields(){
+function tournamentExtraFields(e){
   if(tab!='tournaments')return '';
   const rule=getSet('matchPtsRule',15);
   return `<div class=full style="border-top:1px solid var(--bd);padding-top:10px;margin-top:4px">
@@ -2451,7 +2464,7 @@ function tournamentExtraFields(){
         <button type=button class="s xs" data-a=sumres>戦績を「最終結果」欄に反映</button>
       </div>
     </div>
-    <div id=matchArea>${renderMatchRowsHTML()}</div>
+    <div id=matchArea>${renderMatchRowsHTML(e?.event)}</div>
     <div class=mrow style="margin-top:10px">
       <label style="font-size:13px;color:var(--fg)"><b>📋 対戦表・ドロー写真（複数枚可）</b><input type=file id=drawPhf accept="image/*" multiple></label>
       <div id=drawPhArea>${renderDrawPhotoPreviewHTML()}</div>
@@ -2473,6 +2486,7 @@ function renderMatchLinesHTML(ms){
       <span class="badge ${m.wl=='勝'?'win':m.wl=='敗'?'loss':''}" style="margin-left:0">${esc(m.wl||'-')}</span>
       <b>${esc(roundLabel)}</b>
       ${m.slot?`<span class=badge style="margin-left:0">${esc(m.slot)}</span>`:''}
+      ${m.partner?`<span class=badge style="margin-left:0">ペア：${esc(m.partner)}</span>`:''}
       ${m.score?`<span>${esc(m.score)}</span>`:''}
       ${m.pts?`<span class=mu>（${esc(m.pts)}）</span>`:''}
       ${m.opp?`<span>vs ${esc(m.opp)}</span>`:''}
@@ -2507,7 +2521,7 @@ function renderTopTournamentSpotlight(){
       </div>
     </div>
     ${trns.map(r=>{
-      const ms=Array.isArray(r.matches)?r.matches.filter(m=>m.round||m.opp||m.score||m.slot):[];
+      const ms=Array.isArray(r.matches)?r.matches.filter(m=>m.round||m.opp||m.score||m.slot||m.partner):[];
       const recSum=summarizeMatchesText(ms);
       return `<div class=it style="margin-bottom:8px;background:var(--bg)">
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px">
@@ -2732,7 +2746,7 @@ function buildReviewTemplate(refD,kind){
   if(showTrns.length){
     lines.push('・大会結果：');
     showTrns.forEach(t=>{
-      const ms=Array.isArray(t.matches)&&t.matches.length?t.matches.map(m=>`${m.round||'試合'}${m.slot?`[${m.slot}]`:''}:${m.wl}${m.score?`(${m.score}${m.pts?' '+m.pts:''})`:''}${m.opp?' vs '+m.opp:''}`).join(' / '):(t.score?`${t.score}${t.opp?' vs '+t.opp:''}`:'');
+      const ms=Array.isArray(t.matches)&&t.matches.length?t.matches.map(m=>`${m.round||'試合'}${m.slot?`[${m.slot}]`:''}:${m.wl}${m.score?`(${m.score}${m.pts?' '+m.pts:''})`:''}${m.partner?' ペア:'+m.partner:''}${m.opp?' vs '+m.opp:''}`).join(' / '):(t.score?`${t.score}${t.opp?' vs '+t.opp:''}`:'');
       lines.push(`  [${t.date}] ${t.name||'大会'}：${t.result||summarizeMatchesText(t.matches)||'記録済'}${ms?' ｜ '+ms:''}`);
     });
   }
@@ -3167,7 +3181,7 @@ const sum=(s,r)=>s.f.filter(([k])=>k!='date'&&r[k]!=null&&r[k]!=='').map(f=>`${f
 
 function renderTournamentItem(r){
   const s=S.tournaments;
-  const ms=Array.isArray(r.matches)?r.matches.filter(m=>m.round||m.opp||m.score||m.slot):[];
+  const ms=Array.isArray(r.matches)?r.matches.filter(m=>m.round||m.opp||m.score||m.slot||m.partner):[];
   const isSel=selD&&r.date==selD;
   return `<div class=it style="${isSel?'border-left:4px solid var(--dg)':''}">
     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px">
@@ -3185,7 +3199,7 @@ function renderTournamentItem(r){
 function renderListItems(){
   const s=S[tab];if(!s)return '';
   const q=qFilter.trim().toLowerCase();
-  let list=q?rows[tab].filter(r=>(r.date||'').includes(q)||s.f.some(([k])=>String(r[k]??'').toLowerCase().includes(q))||(Array.isArray(r.matches)&&r.matches.some(m=>`${m.round} ${m.slot||''} ${m.opp} ${m.note}`.toLowerCase().includes(q)))):rows[tab];
+  let list=q?rows[tab].filter(r=>(r.date||'').includes(q)||s.f.some(([k])=>String(r[k]??'').toLowerCase().includes(q))||(Array.isArray(r.matches)&&r.matches.some(m=>`${m.round} ${m.slot||''} ${m.opp} ${m.note} ${m.partner||''}`.toLowerCase().includes(q)))):rows[tab];
   if(tab=='tournaments'&&selD&&!q){
     const hit=list.filter(r=>r.date==selD),rest=list.filter(r=>r.date!=selD);
     if(hit.length)list=[...hit,...rest];
@@ -3224,7 +3238,7 @@ function dayDetailHtml(ds){
       ${r.video?`<div><a href="${esc(r.video)}" target=_blank rel=noopener>動画を開く</a></div>`:''}
       </div></div>`).join('')}
     ${trnsT.map(r=>`<div class=plan-sec><div class=plan-sec-h>${bunTag('flag',30,'旗うさぎ')}<span>大会：${esc(r.name||'')}</span></div>
-      <div class=plan-sec-b>${r.event?esc(r.event)+' ':''}${r.partner?'ペア：'+esc(r.partner)+' ':''}${r.place?'＠'+esc(r.place):''}${r.result?`<div>結果：${esc(r.result)}</div>`:''}${renderMatchLinesHTML(Array.isArray(r.matches)?r.matches.filter(m=>m.round||m.opp||m.score):[])}${r.memo?`<div class=mu>${esc(r.memo)}</div>`:''}</div></div>`).join('')}
+      <div class=plan-sec-b>${r.event?esc(r.event)+' ':''}${r.partner?'ペア：'+esc(r.partner)+' ':''}${r.place?'＠'+esc(r.place):''}${r.result?`<div>結果：${esc(r.result)}</div>`:''}${renderMatchLinesHTML(Array.isArray(r.matches)?r.matches.filter(m=>m.round||m.opp||m.score||m.partner):[])}${r.memo?`<div class=mu>${esc(r.memo)}</div>`:''}</div></div>`).join('')}
     ${nuts.length?`<div class=plan-sec><div class=plan-sec-h><span>食事</span></div><div class=plan-sec-b>${nuts.map(n=>`<div>${esc(n.time||'')} ${esc(n.name||'')} ${n.kcal?n.kcal+'kcal':''}</div>`).join('')}</div></div>`:''}
     ${!trns.length&&!trnsT.length&&!daily&&!nuts.length?'<div class=mu>この日の記録はありません</div>':''}
   </div>`;
@@ -3258,7 +3272,7 @@ function crud(hideHead=false){
     (tab=='supplements'?suppStockHtml():'')+
     tournamentStatsCard()+
     presetBar()+
-    `<div class=card>${tab=='daily'?renderDailyFormInner(e):`<div class=g>${s.f.map(f=>`<label class="${f[2]=='ta'||(tab=='training'&&f[0]=='min')||(tab=='nutrition'&&f[0]=='name')?'full':''}">${f[1]}${f[2]=='n'?`（${f[3]}〜${f[4]}）`:''}${inp(f,e[f[0]])}${minQuickField(f)}${foodEstField(f,e)}</label>`).join('')}${goalExtraFields(e)}${reviewExtraBar()}${tournamentExtraFields()}${photoField()}</div>`}`+
+    `<div class=card>${tab=='daily'?renderDailyFormInner(e):`<div class=g>${s.f.map(f=>`<label class="${f[2]=='ta'||(tab=='training'&&f[0]=='min')||(tab=='nutrition'&&f[0]=='name')?'full':''}">${f[1]}${f[2]=='n'?`（${f[3]}〜${f[4]}）`:''}${inp(f,e[f[0]])}${minQuickField(f)}${foodEstField(f,e)}</label>`).join('')}${goalExtraFields(e)}${reviewExtraBar()}${tournamentExtraFields(e)}${photoField()}</div>`}`+
     `<button data-a=save>${e.id?'更新':'登録'}</button>${e.id?'<button class=s data-a=cancel>取消</button>':''}<span id=asStat class=mu style="margin-left:8px"></span>`+
     `${hasPresets()?'<button class=s data-a=spre>★ 定番登録</button>':''}`+
     `${tab=='daily'||tab=='reviews'?bunFooter('今日も一日おつかれさま！'):''}</div>`+
@@ -3291,7 +3305,7 @@ function readForm(strict=true,silent=false){
     r.parentId=pid&&!isGoalDescendant(pid,r.id)?pid:null;
   }
   if(tab=='tournaments'){
-    const cleanM=editMatches.filter(m=>m.round||m.slot||m.opp||m.score||m.pts||m.note);
+    const cleanM=editMatches.filter(m=>m.round||m.slot||m.opp||m.score||m.pts||m.note||m.partner);
     r.matches=cleanM;
     r.drawPhotos=editDrawPhotos.slice();
     if(cleanM.length&&!r.result)r.result=summarizeMatchesText(cleanM);
@@ -4139,7 +4153,7 @@ function csv(k){
     if(c=='hasPhoto')return q(r.photo?'1':'');
     if(c=='matchesCount')return q(Array.isArray(r.matches)?r.matches.length:0);
     if(c=='drawPhotosCount')return q(Array.isArray(r.drawPhotos)?r.drawPhotos.length:0);
-    if(c=='matchesDetail')return q(Array.isArray(r.matches)?r.matches.map(m=>`${m.round||''}${m.slot?`[${m.slot}]`:''}:${m.wl||''}${m.score?`(${m.score}${m.pts?' '+m.pts:''})`:''}${m.opp?' vs '+m.opp:''}`).join(' | '):'');
+    if(c=='matchesDetail')return q(Array.isArray(r.matches)?r.matches.map(m=>`${m.round||''}${m.slot?`[${m.slot}]`:''}:${m.wl||''}${m.score?`(${m.score}${m.pts?' '+m.pts:''})`:''}${m.partner?' ペア:'+m.partner:''}${m.opp?' vs '+m.opp:''}`).join(' | '):'');
     return q(r[c]);
   }).join(','))].join('\n'),`rally-${k}.csv`,'text/csv');
 }
@@ -4713,7 +4727,7 @@ document.addEventListener('click',async e=>{
     syncMatchesFromDOM();
     const uniqRounds=new Set(editMatches.map(m=>m.round).filter(Boolean)).size;
     const nextR=NEXT_ROUNDS[Math.min(uniqRounds,NEXT_ROUNDS.length-1)]||`第${editMatches.length+1}試合`;
-    editMatches.push({id:uid(),round:nextR,slot:'',wl:'勝',score:'2-0',opp:'',pts:'',note:''});
+    editMatches.push({id:uid(),round:nextR,slot:'',wl:'勝',score:'2-0',opp:'',pts:'',note:'',partner:''});
     const ma=$('#matchArea');if(ma)ma.innerHTML=renderMatchRowsHTML();
     return;
   }
@@ -4721,7 +4735,7 @@ document.addEventListener('click',async e=>{
     syncMatchesFromDOM();
     const i=+d.i,srcM=editMatches[i];if(!srcM)return;
     if(!srcM.slot)srcM.slot='1試合目';
-    const copyM={id:uid(),round:srcM.round||'1回戦',slot:nextSlotGuess(srcM.slot),wl:'勝',score:'2-0',opp:'',pts:'',note:''};
+    const copyM={id:uid(),round:srcM.round||'1回戦',slot:nextSlotGuess(srcM.slot),wl:'勝',score:'2-0',opp:'',pts:'',note:'',partner:''};
     editMatches.splice(i+1,0,copyM);
     const ma=$('#matchArea');if(ma)ma.innerHTML=renderMatchRowsHTML();
     toast(`「${copyM.round}」にもう1試合追加しました`);
@@ -4938,6 +4952,10 @@ document.addEventListener('change',async e=>{
   else if(t.id=='resQuick'&&t.value){
     const ri=$('[data-k=result]');if(ri)ri.value=t.value;
     t.value='';
+  }
+  else if(tab=='tournaments'&&t.dataset.k=='event'){
+    syncMatchesFromDOM();
+    const ma=$('#matchArea');if(ma)ma.innerHTML=renderMatchRowsHTML(t.value);
   }
   else if(t.dataset.mk=='score'){
     const row=t.closest('.mrow'),wlEl=row?.querySelector('[data-mk=wl]');
